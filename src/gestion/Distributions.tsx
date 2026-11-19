@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { aujourdhui, dateLongue, heure, message, supabase, type Evenement, type Foyer } from '../adherent/supabase'
-import { numero, recherche, telechargerCsv, type Role } from './outils'
+import { etatAdhesion, LIBELLE_ETAT, numero, recherche, telechargerCsv, type Role } from './outils'
 import Pointage from './Pointage'
 
 export type Ligne = { id: string; statut: 'reservee' | 'retiree' | 'annulee'; retiree_at: string | null; foyers: Foyer }
@@ -97,7 +97,7 @@ function Detail({ evenement: e, role, retour, modifier, edition, fermerEdition, 
   }, [lignes, q])
   const retirees = lignes?.filter((l) => l.statut === 'retiree').length ?? 0
 
-  if (pointage) return <Pointage evenement={e} fermer={() => { setPointage(false); void charger() }} />
+  if (pointage) return <Pointage evenement={e} role={role} fermer={() => { setPointage(false); void charger() }} />
 
   return (
     <>
@@ -148,21 +148,25 @@ function Detail({ evenement: e, role, retour, modifier, edition, fermerEdition, 
         </>
       ) : <p className="ges-empty">Pas de réservation pour un marché : chacun vient librement.</p>}
 
-      {ajout && <AjoutFoyer evenement={e} onClose={() => setAjout(false)} onDone={charger} />}
+      {ajout && <AjoutFoyer evenement={e} role={role} onClose={() => setAjout(false)} onDone={charger} />}
       {edition && edition !== 'nouveau' && <FormEvenement evenement={edition} onClose={fermerEdition} onSaved={recharger} />}
     </>
   )
 }
 
 /** Réserver pour un foyer, par exemple quelqu'un qui arrive sans avoir réservé. */
-export function AjoutFoyer({ evenement, onClose, onDone, pointer = false }: { evenement: Evenement; onClose: () => void; onDone: () => Promise<void> | void; pointer?: boolean }) {
+export function AjoutFoyer({ evenement, role, onClose, onDone, pointer = false }: { evenement: Evenement; role: Role; onClose: () => void; onDone: () => Promise<void> | void; pointer?: boolean }) {
   const [foyers, setFoyers] = useState<Foyer[]>([])
   const [q, setQ] = useState('')
   const [erreur, setErreur] = useState('')
   const [occupe, setOccupe] = useState(false)
   useEffect(() => {
-    void supabase.from('foyers').select('*').eq('statut', 'actif').gte('adhesion_fin', aujourdhui()).order('nom').then(({ data }) => setFoyers((data ?? []) as Foyer[]))
-  }, [])
+    // Le bureau voit aussi les foyers dont l'adhésion n'est pas réglée (sauf suspendus).
+    const req = role === 'admin'
+      ? supabase.from('foyers').select('*').neq('statut', 'suspendu')
+      : supabase.from('foyers').select('*').eq('statut', 'actif').gte('adhesion_fin', aujourdhui())
+    void req.order('nom').then(({ data }) => setFoyers((data ?? []) as Foyer[]))
+  }, [role])
   const s = recherche(q.trim())
   const visibles = foyers.filter((f) => !s || recherche(`${f.prenom} ${f.nom} ${f.numero}`).includes(s)).slice(0, 30)
 
@@ -179,14 +183,14 @@ export function AjoutFoyer({ evenement, onClose, onDone, pointer = false }: { ev
       <aside className="ges-drawer" role="dialog" aria-modal="true" aria-label="Ajouter un foyer" onClick={(ev) => ev.stopPropagation()}>
         <button className="ges-close" onClick={onClose} aria-label="Fermer">×</button>
         <h2>Ajouter un foyer</h2>
-        <p className="esp-small">Seuls les foyers dont l'adhésion est active apparaissent.</p>
+        <p className="esp-small">{role === 'admin' ? 'Les foyers dont l\'adhésion n\'est pas réglée sont signalés : en tant que membre du bureau, vous pouvez quand même leur réserver un panier.' : 'Seuls les foyers dont l\'adhésion est active apparaissent.'}</p>
         <input type="search" autoFocus placeholder="Nom ou numéro" value={q} onChange={(ev) => setQ(ev.target.value)} aria-label="Chercher un foyer" />
         {erreur && <p className="esp-err" role="alert">{erreur}</p>}
         <ul className="ges-list pick">
           {visibles.map((f) => (
-            <li key={f.id}><button disabled={occupe} onClick={() => choisir(f)}><b>{f.prenom} {f.nom}</b><small>{numero(f)} · {f.nb_personnes} pers.</small></button></li>
+            <li key={f.id}><button disabled={occupe} onClick={() => choisir(f)}><b>{f.prenom} {f.nom}</b><small>{numero(f)} · {f.nb_personnes} pers.{(() => { const et = etatAdhesion(f); return et === 'attente' || et === 'terminee' ? ` · ${LIBELLE_ETAT[et]}` : '' })()}</small></button></li>
           ))}
-          {visibles.length === 0 && <li className="esp-small">Aucun foyer actif ne correspond.</li>}
+          {visibles.length === 0 && <li className="esp-small">{role === 'admin' ? 'Aucun foyer ne correspond.' : 'Aucun foyer actif ne correspond.'}</li>}
         </ul>
       </aside>
     </div>

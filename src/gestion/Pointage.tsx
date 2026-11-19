@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import jsQR from 'jsqr'
 import { aujourdhui, dateLongue, message, supabase, type Evenement, type Foyer } from '../adherent/supabase'
-import { numero } from './outils'
+import { numero, type Role } from './outils'
 
 type Resultat =
   | { type: 'ok' | 'deja'; foyer: Foyer; heure?: string }
@@ -11,7 +11,7 @@ type Resultat =
 const PREFIXE = 'TDC:'
 
 /** Pointage du jour J : on scanne la carte d'adhérent, le panier passe en « retiré ». */
-export default function Pointage({ evenement: e, fermer }: { evenement: Evenement; fermer: () => void }) {
+export default function Pointage({ evenement: e, role, fermer }: { evenement: Evenement; role: Role; fermer: () => void }) {
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const dernier = useRef<{ code: string; t: number }>({ code: '', t: 0 })
@@ -103,7 +103,12 @@ export default function Pointage({ evenement: e, fermer }: { evenement: Evenemen
         )}
         {resultat?.type === 'ok' && <p className="big">✓ Panier retiré</p>}
         {resultat?.type === 'deja' && <p className="big">Déjà retiré{resultat.heure ? ` à ${resultat.heure}` : ''}</p>}
-        {resultat?.type === 'inactif' && <p className="big">Adhésion non active</p>}
+        {resultat?.type === 'inactif' && (
+          <>
+            <p className="big">{resultat.foyer.statut === 'suspendu' ? 'Adhésion suspendue' : 'Adhésion non réglée'}</p>
+            {role === 'admin' && resultat.foyer.statut !== 'suspendu' && <button className="esp-btn" onClick={() => reserverEtPointer(resultat.foyer)}>Lui donner un panier quand même (bureau)</button>}
+          </>
+        )}
         {resultat?.type === 'sans' && (
           <>
             <p className="big">Pas de réservation</p>

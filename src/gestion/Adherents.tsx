@@ -188,7 +188,9 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
         <dl className="ges-dl">
           <dt>Carte</dt><dd>{numero(f)}</dd>
           <dt>Foyer</dt><dd>{f.nb_personnes} personne{f.nb_personnes > 1 ? 's' : ''}{f.ville ? ` · ${f.ville}` : ''}</dd>
-          <dt>E-mail</dt><dd>{f.email ? <a href={`mailto:${f.email}`}>{f.email}</a> : '—'}</dd>
+          <dt>E-mail</dt><dd>{role === 'admin' && !f.user_id
+            ? <EmailFoyer foyer={f} onSaved={onChange} />
+            : f.email ? <a href={`mailto:${f.email}`}>{f.email}</a> : '—'}</dd>
           <dt>Téléphone</dt><dd>{f.telephone ? <a href={`tel:${f.telephone.replace(/\s/g, '')}`}>{f.telephone}</a> : '—'}</dd>
           <dt>Rappels</dt><dd>{{ email: 'Par e-mail', sms: 'Par SMS', aucun: 'Aucun' }[f.rappel]}</dd>
           <dt>Fin d'adhésion</dt><dd>{f.adhesion_fin ? dateCourte(f.adhesion_fin) : '—'}</dd>
@@ -219,7 +221,9 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
         )}
 
         <h3>Réserver un panier pour ce foyer</h3>
-        {dates.length === 0 ? <p className="esp-small">Aucune distribution à venir.</p> : (
+        {etat === 'suspendue' ? <p className="esp-small">Adhésion suspendue : réactivez-la pour réserver un panier.</p>
+        : (etat === 'attente' || etat === 'terminee') && role !== 'admin' ? <p className="esp-small">Adhésion non réglée : seul un membre du bureau peut réserver un panier pour ce foyer.</p>
+        : dates.length === 0 ? <p className="esp-small">Aucune distribution à venir.</p> : (
           <div className="ges-row">
             <select value={evt} onChange={(e) => setEvt(e.target.value)} aria-label="Distribution">
               {dates.map((d) => <option key={d.id} value={d.id}>{dateLongue(d.jour)}</option>)}
@@ -227,6 +231,7 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
             <button className="ges-btn" disabled={occupe || !evt} onClick={reserver}>Réserver</button>
           </div>
         )}
+        {role === 'admin' && (etat === 'attente' || etat === 'terminee') && dates.length > 0 && <p className="esp-small">Adhésion non réglée : en tant que membre du bureau, vous pouvez quand même lui réserver un panier.</p>}
         {msg && <p className={msg.ok ? 'esp-ok' : 'esp-err'} role={msg.ok ? 'status' : 'alert'}>{msg.texte}</p>}
 
         <h3>Paniers</h3>
@@ -256,6 +261,42 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
   )
 }
 
+/** E-mail d'un foyer sans compte, modifiable par le bureau. Pour un foyer avec compte, l'e-mail vient du compte. */
+function EmailFoyer({ foyer: f, onSaved }: { foyer: Foyer; onSaved: () => Promise<void> }) {
+  const [edition, setEdition] = useState(false)
+  const [valeur, setValeur] = useState(f.email ?? '')
+  const [envoi, setEnvoi] = useState(false)
+  const [erreur, setErreur] = useState('')
+  async function enregistrer(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const email = valeur.trim().toLowerCase() || null
+    setEnvoi(true); setErreur('')
+    const champs: Partial<Foyer> = { email }
+    // Sans e-mail, plus de rappel par e-mail ; avec un e-mail, on l'active si aucun rappel n'était prévu.
+    if (!email && f.rappel === 'email') champs.rappel = f.telephone ? 'sms' : 'aucun'
+    if (email && f.rappel === 'aucun') champs.rappel = 'email'
+    const { error } = await supabase.from('foyers').update(champs).eq('id', f.id)
+    setEnvoi(false)
+    if (error) { setErreur(message(error)); return }
+    setEdition(false)
+    await onSaved()
+  }
+  if (!edition) return (
+    <>
+      {f.email ? <a href={`mailto:${f.email}`}>{f.email}</a> : '—'}{' '}
+      <button type="button" className="ges-mini" onClick={() => { setValeur(f.email ?? ''); setEdition(true) }}>{f.email ? 'Modifier' : 'Ajouter'}</button>
+    </>
+  )
+  return (
+    <form className="ges-row wrap" onSubmit={enregistrer}>
+      <input type="email" value={valeur} onChange={(e) => setValeur(e.target.value)} maxLength={120} autoFocus aria-label="E-mail du foyer" placeholder="prenom.nom@exemple.fr" />
+      <button className="ges-mini" disabled={envoi}>{envoi ? '…' : 'Enregistrer'}</button>
+      <button type="button" className="ges-mini" onClick={() => setEdition(false)}>Annuler</button>
+      {erreur && <span className="esp-err" role="alert">{erreur}</span>}
+    </form>
+  )
+}
+
 function plusUnAn(iso: string): string {
   const d = new Date(iso + 'T12:00:00')
   d.setFullYear(d.getFullYear() + 1)
@@ -269,14 +310,17 @@ function NouveauFoyer({ onClose, onCreated }: { onClose: () => void; onCreated: 
     e.preventDefault()
     const d = new FormData(e.currentTarget)
     const payee = d.get('payee') === 'on'
+    const email = String(d.get('email') ?? '').trim().toLowerCase() || null
+    const telephone = String(d.get('telephone') ?? '').trim() || null
     setEnvoi(true)
     const { error } = await supabase.from('foyers').insert({
       prenom: String(d.get('prenom')).trim(),
       nom: String(d.get('nom')).trim(),
-      telephone: String(d.get('telephone') ?? '').trim() || null,
+      email,
+      telephone,
       ville: String(d.get('ville')),
       nb_personnes: Number(d.get('nb_personnes')),
-      rappel: String(d.get('telephone') ?? '').trim() ? 'sms' : 'aucun',
+      rappel: email ? 'email' : telephone ? 'sms' : 'aucun',
       statut: payee ? 'actif' : 'en_attente',
       adhesion_fin: payee ? finDansUnAn(aujourdhui()) : null,
     })
@@ -289,13 +333,16 @@ function NouveauFoyer({ onClose, onCreated }: { onClose: () => void; onCreated: 
       <aside className="ges-drawer" role="dialog" aria-modal="true" aria-label="Ajouter un foyer" onClick={(e) => e.stopPropagation()}>
         <button className="ges-close" onClick={onClose} aria-label="Fermer">×</button>
         <h2>Ajouter un foyer sans compte</h2>
-        <p className="esp-small">Pour une personne sans smartphone : l'équipe réserve et pointe ses paniers à sa place. Sa carte se retrouve par son nom ou son numéro.</p>
+        <p className="esp-small">Pour une personne sans smartphone : l'équipe réserve et pointe ses paniers à sa place. Sa carte se retrouve par son nom ou son numéro. Avec un e-mail, elle recevra aussi les rappels et les messages du bureau.</p>
         <form className="esp-form" onSubmit={creer}>
           <div className="esp-two">
             <label>Prénom<input name="prenom" required maxLength={80} /></label>
             <label>Nom<input name="nom" required maxLength={80} /></label>
           </div>
-          <label>Téléphone (facultatif)<input name="telephone" type="tel" maxLength={30} /></label>
+          <div className="esp-two">
+            <label>E-mail (facultatif)<input name="email" type="email" maxLength={120} autoComplete="off" /></label>
+            <label>Téléphone (facultatif)<input name="telephone" type="tel" maxLength={30} /></label>
+          </div>
           <div className="esp-two">
             <label>Ville<select name="ville" defaultValue="Masny"><option>Masny</option><option>Harnes</option><option>Autre</option></select></label>
             <label>Personnes<input name="nb_personnes" type="number" min={1} max={20} defaultValue={1} required /></label>
