@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import { useCountUp, useMotion, usePointerParallax } from './motion'
 import { BasketScene, MarketScene, SharedDefs } from './scenes'
+import ChampVille from './ChampVille'
 
 const FACEBOOK = 'https://www.facebook.com/profile.php?id=61570108281468'
 const FICHE = 'https://drive.google.com/file/d/1PcrtDJr3N4-zxwTk8ZckMq1g6i3U-E1y/view'
@@ -213,6 +214,7 @@ function Chiffres() {
 function Adhesion() {
   const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'compte' | 'attente' | 'sanscompte' | 'existe' | 'err'>('idle')
   const [erreur, setErreur] = useState('')
+  const [envois, setEnvois] = useState(0)
   const [souhait, setSouhait] = useState(`Adhérer (${ADHESION} €/an)`)
   const adherer = souhait.startsWith('Adhérer')
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -258,6 +260,7 @@ function Adhesion() {
       void fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(data as unknown as Record<string, string>).toString() }).catch(() => {})
       setState(fin)
       form.reset()
+      setEnvois((n) => n + 1)
       setSouhait(`Adhérer (${ADHESION} €/an)`)
     } catch (err) {
       const m = err instanceof Error ? err.message : ''
@@ -286,21 +289,19 @@ function Adhesion() {
           <label>Téléphone<input name="telephone" type="tel" autoComplete="tel" /></label>
         </div>
         <div className="row2">
-          <label>Ville
-            <select name="ville" defaultValue="Harnes"><option>Harnes</option><option>Masny</option><option>Autre</option></select>
-          </label>
-          <label>Je souhaite
-            <select name="souhait" value={souhait} onChange={(e) => setSouhait(e.target.value)}>
-              <option>Adhérer ({ADHESION} €/an)</option>
-              <option>Réserver un panier solidaire</option>
-              <option>Devenir bénévole</option>
-              <option>Faire un don</option>
-              <option>Louer des tables et bancs</option>
-              <option>Proposer un partenariat</option>
-              <option>Autre</option>
-            </select>
-          </label>
+          <ChampVille key={envois} />
         </div>
+        <label>Je souhaite
+          <select name="souhait" value={souhait} onChange={(e) => setSouhait(e.target.value)}>
+            <option>Adhérer ({ADHESION} €/an)</option>
+            <option>Réserver un panier solidaire</option>
+            <option>Devenir bénévole</option>
+            <option>Faire un don</option>
+            <option>Louer des tables et bancs</option>
+            <option>Proposer un partenariat</option>
+            <option>Autre</option>
+          </select>
+        </label>
         {adherer && (
           <>
             <p className="legal">Choisissez un mot de passe : il vous servira à vous connecter à votre espace adhérent, pour réserver vos paniers.</p>

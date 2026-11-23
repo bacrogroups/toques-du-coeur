@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { aujourdhui, dateCourte, dateLongue, message, supabase, type Evenement, type Foyer } from '../adherent/supabase'
+import ChampVille from '../ChampVille'
 import { etatAdhesion, finDansUnAn, LIBELLE_ETAT, numero, recherche, telechargerCsv, type EtatAdhesion, type Role } from './outils'
 
 type Filtre = 'tous' | EtatAdhesion
@@ -105,6 +106,7 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
   const [evt, setEvt] = useState('')
   const [msg, setMsg] = useState<{ ok: boolean; texte: string } | null>(null)
   const [occupe, setOccupe] = useState(false)
+  const [edition, setEdition] = useState(false)
   const etat = etatAdhesion(f)
 
   const charger = useCallback(async () => {
@@ -185,6 +187,10 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
         <button className="ges-close" onClick={onClose} aria-label="Fermer">×</button>
         <span className={'ges-tag ' + etat}>{LIBELLE_ETAT[etat]}</span>
         <h2>{f.prenom} {f.nom}</h2>
+        {edition ? (
+          <ModifierFiche foyer={f} onClose={() => setEdition(false)} onSaved={async () => { setEdition(false); setMsg({ ok: true, texte: 'Fiche enregistrée.' }); await onChange() }} />
+        ) : (
+        <>
         <dl className="ges-dl">
           <dt>Carte</dt><dd>{numero(f)}</dd>
           <dt>Foyer</dt><dd>{f.nb_personnes} personne{f.nb_personnes > 1 ? 's' : ''}{f.ville ? ` · ${f.ville}` : ''}</dd>
@@ -196,6 +202,9 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
           <dt>Fin d'adhésion</dt><dd>{f.adhesion_fin ? dateCourte(f.adhesion_fin) : '—'}</dd>
           <dt>Inscrit le</dt><dd>{dateCourte(f.created_at.slice(0, 10))}{!f.user_id && ' · sans compte'}</dd>
         </dl>
+        {role === 'admin' && <button className="esp-btn soft" onClick={() => { setEdition(true); setMsg(null) }}>Modifier la fiche</button>}
+        </>
+        )}
 
         {role === 'admin' && (
           <div className="ges-actions">
@@ -297,6 +306,65 @@ function EmailFoyer({ foyer: f, onSaved }: { foyer: Foyer; onSaved: () => Promis
   )
 }
 
+function ModifierFiche({ foyer: f, onClose, onSaved }: { foyer: Foyer; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [rappel, setRappel] = useState<Foyer['rappel']>(f.rappel)
+  const [envoi, setEnvoi] = useState(false)
+  const [erreur, setErreur] = useState('')
+  async function enregistrer(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const d = new FormData(e.currentTarget)
+    const texte = (k: string) => String(d.get(k) ?? '').trim() || null
+    const telephone = texte('telephone')
+    const email = f.user_id ? f.email : texte('email')?.toLowerCase() ?? null
+    if (rappel === 'sms' && !telephone) { setErreur('Indiquez un numéro de portable pour les rappels par SMS.'); return }
+    if (rappel === 'email' && !email) { setErreur('Indiquez un e-mail pour les rappels par e-mail.'); return }
+    const champs: Partial<Foyer> = {
+      prenom: texte('prenom') ?? f.prenom,
+      nom: texte('nom') ?? f.nom,
+      telephone,
+      ville: texte('ville'),
+      nb_personnes: Number(d.get('nb_personnes')),
+      rappel,
+      adhesion_fin: texte('adhesion_fin'),
+    }
+    if (!f.user_id) champs.email = email
+    setEnvoi(true); setErreur('')
+    const { error } = await supabase.from('foyers').update(champs).eq('id', f.id)
+    setEnvoi(false)
+    if (error) setErreur(message(error))
+    else await onSaved()
+  }
+  return (
+    <form className="esp-form" onSubmit={enregistrer}>
+      <div className="esp-two">
+        <label>Prénom<input name="prenom" required maxLength={80} defaultValue={f.prenom} /></label>
+        <label>Nom<input name="nom" required maxLength={80} defaultValue={f.nom} /></label>
+      </div>
+      <label>Téléphone<input name="telephone" type="tel" maxLength={30} defaultValue={f.telephone ?? ''} /></label>
+      {f.user_id
+        ? <p className="esp-small">E-mail de connexion : <b>{f.email ?? '—'}</b>. Il se change depuis le compte de l'adhérent.</p>
+        : <label>E-mail (facultatif)<input name="email" type="email" maxLength={120} defaultValue={f.email ?? ''} /></label>}
+      <div className="esp-two"><ChampVille defaut={f.ville ?? ''} /></div>
+      <div className="esp-two">
+        <label>Personnes<input name="nb_personnes" type="number" min={1} max={20} defaultValue={f.nb_personnes} required /></label>
+        <label>Fin d'adhésion<input name="adhesion_fin" type="date" defaultValue={f.adhesion_fin ?? ''} /></label>
+      </div>
+      <label>Rappel la veille
+        <select value={rappel} onChange={(e) => setRappel(e.target.value as Foyer['rappel'])}>
+          <option value="email">Par e-mail</option>
+          <option value="sms">Par SMS</option>
+          <option value="aucun">Aucun</option>
+        </select>
+      </label>
+      <div className="ges-row">
+        <button className="esp-btn" disabled={envoi}>{envoi ? 'Un instant…' : 'Enregistrer'}</button>
+        <button type="button" className="esp-btn soft" onClick={onClose}>Annuler</button>
+      </div>
+      {erreur && <p className="esp-err" role="alert">{erreur}</p>}
+    </form>
+  )
+}
+
 function plusUnAn(iso: string): string {
   const d = new Date(iso + 'T12:00:00')
   d.setFullYear(d.getFullYear() + 1)
@@ -318,7 +386,7 @@ function NouveauFoyer({ onClose, onCreated }: { onClose: () => void; onCreated: 
       nom: String(d.get('nom')).trim(),
       email,
       telephone,
-      ville: String(d.get('ville')),
+      ville: String(d.get('ville') ?? '').trim() || null,
       nb_personnes: Number(d.get('nb_personnes')),
       rappel: email ? 'email' : telephone ? 'sms' : 'aucun',
       statut: payee ? 'actif' : 'en_attente',
@@ -343,10 +411,8 @@ function NouveauFoyer({ onClose, onCreated }: { onClose: () => void; onCreated: 
             <label>E-mail (facultatif)<input name="email" type="email" maxLength={120} autoComplete="off" /></label>
             <label>Téléphone (facultatif)<input name="telephone" type="tel" maxLength={30} /></label>
           </div>
-          <div className="esp-two">
-            <label>Ville<select name="ville" defaultValue="Masny"><option>Masny</option><option>Harnes</option><option>Autre</option></select></label>
-            <label>Personnes<input name="nb_personnes" type="number" min={1} max={20} defaultValue={1} required /></label>
-          </div>
+          <div className="esp-two"><ChampVille /></div>
+          <label>Personnes dans le foyer<input name="nb_personnes" type="number" min={1} max={20} defaultValue={1} required /></label>
           <label className="ges-check"><input type="checkbox" name="payee" defaultChecked /> Adhésion de 15 € réglée : activer pour un an</label>
           <button className="esp-btn" disabled={envoi}>Ajouter</button>
           {erreur && <p className="esp-err" role="alert">{erreur}</p>}

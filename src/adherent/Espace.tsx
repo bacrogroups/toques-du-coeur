@@ -7,6 +7,7 @@ import {
 } from './supabase'
 import { Connexion, NouveauMotDePasse, useSession } from './Connexion'
 import './espace.css'
+import ChampVille from '../ChampVille'
 
 const TEL = '06 45 84 22 15'
 const FICHE = 'https://drive.google.com/file/d/1PcrtDJr3N4-zxwTk8ZckMq1g6i3U-E1y/view'
@@ -391,7 +392,7 @@ function ProfilForm({ foyer, userId, onSaved }: { foyer?: Foyer; userId?: string
       prenom: String(d.get('prenom')).trim(),
       nom: String(d.get('nom')).trim(),
       telephone,
-      ville: String(d.get('ville') ?? '') || null,
+      ville: String(d.get('ville') ?? '').trim() || null,
       nb_personnes: nb,
       rappel,
     }
@@ -411,9 +412,7 @@ function ProfilForm({ foyer, userId, onSaved }: { foyer?: Foyer; userId?: string
         <label>Nom<input name="nom" required maxLength={80} defaultValue={foyer?.nom} autoComplete="family-name" /></label>
       </div>
       <label>Portable (facultatif)<input name="telephone" type="tel" maxLength={30} defaultValue={foyer?.telephone ?? ''} autoComplete="tel" /></label>
-      <label>Ville
-        <select name="ville" defaultValue={foyer?.ville ?? 'Masny'}><option>Masny</option><option>Harnes</option><option>Autre</option></select>
-      </label>
+      <div className="esp-two"><ChampVille defaut={foyer?.ville ?? ''} /></div>
       <fieldset className="esp-field">
         <legend>Combien de personnes dans le foyer ?</legend>
         <div className="esp-stepper">
