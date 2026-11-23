@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { aujourdhui, dateCourte, dateLongue, message, supabase, type Evenement, type Foyer } from '../adherent/supabase'
 import ChampVille from '../ChampVille'
-import { etatAdhesion, finDansUnAn, LIBELLE_ETAT, numero, recherche, telechargerCsv, type EtatAdhesion, type Role } from './outils'
+import { etatAdhesion, finDansUnAn, LIBELLE_ETAT, noterAdhesionPayee, numero, recherche, telechargerCsv, type EtatAdhesion, type Role } from './outils'
 
 type Filtre = 'tous' | EtatAdhesion
 type Acces = Record<string, 'admin' | 'benevole'>
@@ -127,17 +127,19 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
     return () => window.removeEventListener('keydown', k)
   }, [onClose])
 
-  async function adhesion(champs: Partial<Foyer>, texte: string) {
+  // `payee` : l'adhésion vient d'être réglée, elle compte dans les recettes du jour.
+  async function adhesion(champs: Partial<Foyer>, texte: string, payee = false) {
     setOccupe(true); setMsg(null)
-    const { error } = await supabase.from('foyers').update(champs).eq('id', f.id)
+    let { error } = await supabase.from('foyers').update(champs).eq('id', f.id)
+    if (!error && payee) ({ error } = await noterAdhesionPayee(f.id))
     setMsg(error ? { ok: false, texte: message(error) } : { ok: true, texte })
     await onChange(); setOccupe(false)
   }
-  const valider = () => adhesion({ statut: 'actif', adhesion_fin: finDansUnAn(aujourdhui()) }, 'Adhésion validée pour un an.')
+  const valider = () => adhesion({ statut: 'actif', adhesion_fin: finDansUnAn(aujourdhui()) }, 'Adhésion validée pour un an.', true)
   // Une adhésion encore en cours est prolongée d'un an ; une adhésion terminée repart d'aujourd'hui.
   const renouveler = () => {
     const enCours = !!f.adhesion_fin && f.adhesion_fin >= aujourdhui()
-    void adhesion({ statut: 'actif', adhesion_fin: enCours ? plusUnAn(f.adhesion_fin!) : finDansUnAn(aujourdhui()) }, 'Adhésion renouvelée pour un an.')
+    void adhesion({ statut: 'actif', adhesion_fin: enCours ? plusUnAn(f.adhesion_fin!) : finDansUnAn(aujourdhui()) }, 'Adhésion renouvelée pour un an.', true)
   }
 
   // Accès à la gestion : bénévole ou bureau, directement depuis la fiche.
@@ -381,7 +383,7 @@ function NouveauFoyer({ onClose, onCreated }: { onClose: () => void; onCreated: 
     const email = String(d.get('email') ?? '').trim().toLowerCase() || null
     const telephone = String(d.get('telephone') ?? '').trim() || null
     setEnvoi(true)
-    const { error } = await supabase.from('foyers').insert({
+    let { data: cree, error } = await supabase.from('foyers').insert({
       prenom: String(d.get('prenom')).trim(),
       nom: String(d.get('nom')).trim(),
       email,
@@ -391,7 +393,8 @@ function NouveauFoyer({ onClose, onCreated }: { onClose: () => void; onCreated: 
       rappel: email ? 'email' : telephone ? 'sms' : 'aucun',
       statut: payee ? 'actif' : 'en_attente',
       adhesion_fin: payee ? finDansUnAn(aujourdhui()) : null,
-    })
+    }).select('id').single()
+    if (!error && payee && cree) ({ error } = await noterAdhesionPayee(cree.id))
     setEnvoi(false)
     if (error) setErreur(message(error))
     else { await onCreated(); onClose() }

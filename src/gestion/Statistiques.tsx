@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { aujourdhui, dateCourte, message, supabase, type Foyer } from '../adherent/supabase'
-import { etatAdhesion, telechargerCsv } from './outils'
+import { etatAdhesion, euros, PRIX_PANIER, telechargerCsv } from './outils'
 
 type Retrait = { foyer_id: string; evenements: { jour: string }; foyers: { nb_personnes: number; ville: string | null } }
+type Paiement = { jour: string; montant: number }
 type Periode = 'annee' | 'precedente' | 'douze' | 'libre'
 
 function bornes(p: Periode, libre: [string, string]): [string, string] {
@@ -17,6 +18,8 @@ function bornes(p: Periode, libre: [string, string]): [string, string] {
 }
 
 const MOIS = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' })
+const JOUR = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+const jour = (iso: string) => JOUR.format(new Date(iso + 'T12:00:00'))
 
 export default function Statistiques() {
   const [periode, setPeriode] = useState<Periode>('annee')
@@ -25,16 +28,32 @@ export default function Statistiques() {
   const [distributions, setDistributions] = useState<string[]>([])
   const [foyers, setFoyers] = useState<Foyer[]>([])
   const [erreur, setErreur] = useState('')
+  const [paiements, setPaiements] = useState<Paiement[]>([])
+  const [depuisDebut, setDepuisDebut] = useState<{ paniers: number; adhesions: number; nbAdhesions: number } | null>(null)
   const [debut, fin] = bornes(periode, libre)
+
+  // Total depuis le début, indépendant de la période choisie.
+  useEffect(() => {
+    void (async () => {
+      const [{ count }, { data: ps }] = await Promise.all([
+        supabase.from('reservations').select('id', { count: 'exact', head: true }).eq('statut', 'retiree'),
+        supabase.from('paiements').select('montant'),
+      ])
+      const montants = (ps ?? []).map((p) => Number(p.montant))
+      setDepuisDebut({ paniers: (count ?? 0) * PRIX_PANIER, adhesions: montants.reduce((a, b) => a + b, 0), nbAdhesions: montants.length })
+    })()
+  }, [])
 
   useEffect(() => {
     setRetraits(null)
     void (async () => {
-      const [{ data: rs, error }, { data: es }, { data: fs }] = await Promise.all([
+      const [{ data: rs, error }, { data: es }, { data: fs }, { data: ps }] = await Promise.all([
         supabase.from('reservations').select('foyer_id, evenements!inner(jour), foyers(nb_personnes, ville)').eq('statut', 'retiree').gte('evenements.jour', debut).lte('evenements.jour', fin),
         supabase.from('evenements').select('jour').eq('type', 'distribution').gte('jour', debut).lte('jour', fin).lte('jour', aujourdhui()),
         supabase.from('foyers').select('*'),
+        supabase.from('paiements').select('jour, montant').gte('jour', debut).lte('jour', fin),
       ])
+      setPaiements(((ps ?? []) as Paiement[]).map((p) => ({ jour: p.jour, montant: Number(p.montant) })))
       if (error) setErreur(message(error))
       setRetraits((rs ?? []) as unknown as Retrait[])
       setDistributions((es ?? []).map((e) => e.jour as string))
@@ -57,7 +76,22 @@ export default function Statistiques() {
     }
     distributions.forEach((j) => m(j).distributions++)
     r.forEach((x) => { const v = m(x.evenements.jour); v.paniers++; v.foyers.add(x.foyer_id) })
+    // Recettes par distribution : paniers retirés ce jour-là + adhésions réglées ce jour-là.
+    const parJour = new Map<string, { paniers: number; adhesions: number; nbAdhesions: number }>()
+    const j = (k: string) => { if (!parJour.has(k)) parJour.set(k, { paniers: 0, adhesions: 0, nbAdhesions: 0 }); return parJour.get(k)! }
+    distributions.forEach((d) => j(d))
+    r.forEach((x) => { j(x.evenements.jour).paniers++ })
+    let horsAdh = 0, horsNb = 0
+    paiements.forEach((p) => {
+      if (parJour.has(p.jour)) { const v = parJour.get(p.jour)!; v.adhesions += p.montant; v.nbAdhesions++ }
+      else { horsAdh += p.montant; horsNb++ }
+    })
+    const recettesDistrib = [...parJour.entries()].sort((a, b) => b[0].localeCompare(a[0]))
+    const recettePaniers = r.length * PRIX_PANIER
+    const recetteAdhesions = paiements.reduce((n, p) => n + p.montant, 0)
     return {
+      recettesDistrib, horsAdh, horsNb, recettePaniers, recetteAdhesions,
+      recetteMoyenne: distributions.length ? Math.round(recettesDistrib.reduce((n, [, v]) => n + v.paniers * PRIX_PANIER + v.adhesions, 0) / distributions.length) : 0,
       paniers: r.length,
       foyers: aides.size,
       personnes,
@@ -68,7 +102,7 @@ export default function Statistiques() {
       villes: [...villes.entries()].sort((a, b) => b[1] - a[1]),
       mois: [...mois.entries()].sort((a, b) => a[0].localeCompare(b[0])),
     }
-  }, [retraits, distributions, foyers, debut, fin])
+  }, [retraits, distributions, foyers, paiements, debut, fin])
 
   function exporter() {
     telechargerCsv(`statistiques-${debut}-${fin}.csv`, [
@@ -80,6 +114,13 @@ export default function Statistiques() {
       ['Paniers par distribution (moyenne)', s.moyenne],
       ['Nouveaux adhérents', s.nouveaux],
       ['Adhésions actives aujourd\'hui', s.actifs],
+      ['Recette paniers (€)', s.recettePaniers],
+      ['Recette adhésions (€)', s.recetteAdhesions],
+      ['Recette totale (€)', s.recettePaniers + s.recetteAdhesions],
+      [],
+      ['Distribution', 'Paniers retirés', 'Paniers (€)', 'Adhésions réglées', 'Adhésions (€)', 'Total (€)'],
+      ...s.recettesDistrib.map(([k, v]) => [k, v.paniers, v.paniers * PRIX_PANIER, v.nbAdhesions, v.adhesions, v.paniers * PRIX_PANIER + v.adhesions]),
+      ...(s.horsNb ? [['Hors jour de distribution', '', '', s.horsNb, s.horsAdh, s.horsAdh]] : []),
       [],
       ['Mois', 'Distributions', 'Paniers', 'Foyers aidés'],
       ...s.mois.map(([k, v]) => [MOIS.format(new Date(k + '-15')), v.distributions, v.paniers, v.foyers.size]),
@@ -119,6 +160,38 @@ export default function Statistiques() {
             <div><b>{s.moyenne}</b><span>paniers par distribution</span></div>
             <div><b>{s.nouveaux}</b><span>nouveaux adhérents</span></div>
           </div>
+
+          <section className="ges-card ges-recettes">
+            <h2>Recettes</h2>
+            <p className="esp-small">Un panier compte {PRIX_PANIER} € seulement une fois pointé « retiré ». Une adhésion compte quand le bureau la valide ou la renouvelle (15 € réglés).</p>
+            <div className="ges-kpis stats">
+              <div><b>{euros(s.recettePaniers + s.recetteAdhesions)}</b><span>sur la période</span></div>
+              <div><b>{euros(s.recetteMoyenne)}</b><span>en moyenne par distribution</span></div>
+              <div><b>{depuisDebut ? euros(depuisDebut.paniers + depuisDebut.adhesions) : '…'}</b><span>depuis le début</span></div>
+            </div>
+            {depuisDebut && <p className="esp-small">Depuis le début : {euros(depuisDebut.paniers)} de paniers ({depuisDebut.paniers / PRIX_PANIER} retirés) et {euros(depuisDebut.adhesions)} d'adhésions ({depuisDebut.nbAdhesions}).</p>}
+            {s.recettesDistrib.length === 0 && !s.horsNb ? <p className="esp-small">Pas encore de recettes sur cette période.</p> : (
+              <div className="ges-table-wrap">
+                <table className="ges-table compact">
+                  <thead><tr><th>Distribution</th><th className="r">Paniers</th><th className="r">Adhésions</th><th className="r">Total</th></tr></thead>
+                  <tbody>
+                    {s.recettesDistrib.map(([k, v]) => (
+                      <tr key={k}>
+                        <td className="cap">{jour(k)}</td>
+                        <td className="r">{v.paniers} × {PRIX_PANIER} € = {euros(v.paniers * PRIX_PANIER)}</td>
+                        <td className="r">{v.nbAdhesions ? `${v.nbAdhesions} · ${euros(v.adhesions)}` : '—'}</td>
+                        <td className="r"><b>{euros(v.paniers * PRIX_PANIER + v.adhesions)}</b></td>
+                      </tr>
+                    ))}
+                    {s.horsNb > 0 && (
+                      <tr><td>Adhésions réglées hors jour de distribution</td><td className="r">—</td><td className="r">{s.horsNb} · {euros(s.horsAdh)}</td><td className="r"><b>{euros(s.horsAdh)}</b></td></tr>
+                    )}
+                    <tr><td><b>Total de la période</b></td><td className="r">{euros(s.recettePaniers)}</td><td className="r">{euros(s.recetteAdhesions)}</td><td className="r"><b>{euros(s.recettePaniers + s.recetteAdhesions)}</b></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
           <div className="ges-grid">
             <section className="ges-card">

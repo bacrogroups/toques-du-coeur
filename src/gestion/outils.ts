@@ -1,6 +1,16 @@
-import { aujourdhui, type Foyer } from '../adherent/supabase'
+import { aujourdhui, supabase, type Foyer } from '../adherent/supabase'
 
 export type Role = 'admin' | 'benevole'
+
+/** Tarifs, pour les recettes : un panier retiré, une adhésion réglée. */
+export const PRIX_PANIER = 5
+export const PRIX_ADHESION = 15
+export const euros = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+
+/** Enregistre une adhésion réglée aujourd'hui (pour les recettes). */
+export async function noterAdhesionPayee(foyerId: string) {
+  return supabase.from('paiements').insert({ foyer_id: foyerId, type: 'adhesion', montant: PRIX_ADHESION })
+}
 
 /** Ajoute des jours à une date AAAA-MM-JJ. */
 export function plusJours(iso: string, n: number): string {
