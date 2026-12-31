@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Connexion, NouveauMotDePasse, useSession } from '../adherent/Connexion'
+import DoubleAuth, { CodeConnexion, codeAttendu } from '../adherent/DoubleAuth'
 import { supabase } from '../adherent/supabase'
 import type { Role } from './outils'
 import Tableau from './Tableau'
@@ -14,7 +15,7 @@ import Equipe from './Equipe'
 import '../adherent/espace.css'
 import './gestion.css'
 
-export type Page = 'tableau' | 'demandes' | 'adherents' | 'distributions' | 'collectivites' | 'planning' | 'messages' | 'statistiques' | 'equipe'
+export type Page = 'tableau' | 'demandes' | 'adherents' | 'distributions' | 'collectivites' | 'planning' | 'messages' | 'statistiques' | 'equipe' | 'securite'
 
 const PAGES: { id: Page; label: string; icone: string; admin?: boolean }[] = [
   { id: 'tableau', label: 'Tableau de bord', icone: '🏠' },
@@ -26,24 +27,39 @@ const PAGES: { id: Page; label: string; icone: string; admin?: boolean }[] = [
   { id: 'messages', label: 'Messages', icone: '✉️', admin: true },
   { id: 'statistiques', label: 'Statistiques', icone: '📊' },
   { id: 'equipe', label: 'Équipe', icone: '🔑', admin: true },
+  { id: 'securite', label: 'Ma sécurité', icone: '🔒' },
 ]
 
 export default function Gestion() {
   const { session, reinitialisation, finReinitialisation } = useSession()
   const [role, setRole] = useState<Role | null | undefined>(undefined)
+  const [facteur, setFacteur] = useState<string | null>(null)
+  const [panne, setPanne] = useState(false)
   useEffect(() => { document.title = 'Gestion · Les Toqués du Cœur' }, [])
   useEffect(() => {
-    if (!session) { setRole(undefined); return }
+    if (!session) { setRole(undefined); setFacteur(null); setPanne(false); return }
     void (async () => {
+      try {
+        const attendu = await codeAttendu()
+        setPanne(false)
+        setFacteur(attendu)
+        if (attendu) { setRole(null); return }
+        setRole((r) => r ?? undefined)
+      } catch { setPanne(true); return }
       const [{ data: equipe }, { data: admin }] = await Promise.all([supabase.rpc('est_equipe'), supabase.rpc('est_admin')])
       setRole(admin ? 'admin' : equipe ? 'benevole' : null)
     })()
   }, [session])
 
   let contenu: ReactNode
-  if (session === undefined || (session && role === undefined && !reinitialisation)) contenu = <main className="esp-main"><p className="esp-wait" role="status">Chargement…</p></main>
+  if (session && panne && role === undefined) contenu = (
+    <main className="esp-main"><p className="esp-err" role="alert">Connexion impossible pour le moment. Vérifiez votre réseau, puis rechargez la page.</p>
+      <button className="esp-btn soft" onClick={() => supabase.auth.signOut()}>Me déconnecter</button></main>
+  )
+  else if (session === undefined || (session && role === undefined && !reinitialisation)) contenu = <main className="esp-main"><p className="esp-wait" role="status">Chargement…</p></main>
   else if (session && reinitialisation) contenu = <NouveauMotDePasse espace="Espace gestion" onDone={finReinitialisation} />
   else if (!session) contenu = <Connexion espace="Espace gestion" />
+  else if (facteur) contenu = <CodeConnexion espace="Espace gestion" facteur={facteur} />
   else if (!role) contenu = (
     <main className="esp-main">
       <section className="esp-card">
@@ -114,6 +130,7 @@ function Interface({ role, email, userId }: { role: Role; email: string; userId:
         {p === 'messages' && <Messages />}
         {p === 'statistiques' && <Statistiques />}
         {p === 'equipe' && <Equipe userId={userId} />}
+        {p === 'securite' && <DoubleAuth />}
       </main>
     </div>
   )

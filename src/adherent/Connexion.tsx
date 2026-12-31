@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { CodeConnexion, codeAttendu } from './DoubleAuth'
 import { message, supabase } from './supabase'
 
 const TEL = '06 45 84 22 15'
@@ -116,6 +117,9 @@ export function Connexion({ espace = 'Espace adhérent' }: { espace?: string }) 
 export function NouveauMotDePasse({ onDone, espace = 'Espace adhérent' }: { onDone: () => void; espace?: string }) {
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState('')
+  // Supabase refuse de changer le mot de passe d'un compte protégé tant que le code n'est pas donné.
+  const [facteur, setFacteur] = useState<string | null>(null)
+  useEffect(() => { codeAttendu().then(setFacteur, () => {}) }, [])
   async function enregistrer(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const d = new FormData(e.currentTarget)
@@ -127,6 +131,7 @@ export function NouveauMotDePasse({ onDone, espace = 'Espace adhérent' }: { onD
     if (error) setErreur(erreurConnexion(error))
     else onDone()
   }
+  if (facteur) return <CodeConnexion espace={espace} facteur={facteur} onDone={() => setFacteur(null)} />
   return (
     <main className="esp-main">
       <section className="esp-card">

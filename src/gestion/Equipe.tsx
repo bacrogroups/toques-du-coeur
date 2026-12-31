@@ -5,12 +5,15 @@ type Membre = { user_id: string; email: string; nom: string | null; role: 'admin
 
 export default function Equipe({ userId }: { userId: string }) {
   const [membres, setMembres] = useState<Membre[] | null>(null)
+  const [proteges, setProteges] = useState<string[]>([])
   const [etat, setEtat] = useState<{ ok: boolean; texte: string } | null>(null)
 
   const charger = useCallback(async () => {
     const { data, error } = await supabase.rpc('equipe')
     if (error) setEtat({ ok: false, texte: message(error) })
     setMembres((data ?? []) as Membre[])
+    const { data: ids } = await supabase.rpc('equipe_double_auth')
+    setProteges((ids ?? []) as string[])
   }, [])
   useEffect(() => { void charger() }, [charger])
 
@@ -25,6 +28,12 @@ export default function Equipe({ userId }: { userId: string }) {
   async function changerRole(m: Membre) {
     const { error } = await supabase.rpc('ajouter_membre', { email: m.email, role: m.role === 'admin' ? 'benevole' : 'admin', nom: m.nom ?? '' })
     setEtat(error ? { ok: false, texte: message(error) } : null)
+    await charger()
+  }
+  async function retirerCode(m: Membre) {
+    if (!window.confirm(`Désactiver la double authentification de ${m.nom || m.email} ? À faire seulement si la personne a perdu ou changé son téléphone, et après l'avoir eue de vive voix.`)) return
+    const { error } = await supabase.rpc('retirer_double_auth', { membre: m.user_id })
+    setEtat(error ? { ok: false, texte: message(error) } : { ok: true, texte: 'Double authentification désactivée. La personne peut la remettre dans « Ma sécurité ».' })
     await charger()
   }
   async function retirer(m: Membre) {
@@ -51,8 +60,10 @@ export default function Equipe({ userId }: { userId: string }) {
                   <small>{m.email}</small>
                   <span className="ges-row wrap">
                     <span className={'ges-tag ' + (m.role === 'admin' ? 'active' : 'attente')}>{m.role === 'admin' ? 'Bureau' : 'Bénévole'}</span>
+                    <span className="ges-tag">{proteges.includes(m.user_id) ? '🔒 Protégé par code' : 'Mot de passe seul'}</span>
                     <button className="ges-mini" onClick={() => changerRole(m)}>Passer {m.role === 'admin' ? 'bénévole' : 'au bureau'}</button>
                     <button className="ges-mini" onClick={() => retirer(m)}>Retirer</button>
+                    {proteges.includes(m.user_id) && m.user_id !== userId && <button className="ges-mini danger" onClick={() => retirerCode(m)}>Téléphone perdu</button>}
                   </span>
                 </li>
               ))}
