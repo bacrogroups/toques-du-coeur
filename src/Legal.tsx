@@ -60,6 +60,7 @@ export default function Legal() {
             <li>Supabase conserve les comptes et les demandes, à Paris.</li>
             <li>Netlify affiche le site et garde une copie des messages du formulaire de contact. Cette société est américaine et adhère au cadre de protection des données entre l'Union européenne et les États-Unis.</li>
             <li>Google fournit les polices d'écriture et la fiche à télécharger. Il reçoit alors votre adresse IP.</li>
+            <li>Cloudflare vérifie que les formulaires sont remplis par une personne et non par un robot. Il reçoit votre adresse IP et des informations sur votre navigateur.</li>
             <li>Le service public geo.api.gouv.fr trouve votre ville à partir du code postal.</li>
           </ul>
         </Bloc>

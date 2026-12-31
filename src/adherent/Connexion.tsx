@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { CodeConnexion, codeAttendu } from './DoubleAuth'
 import { message, supabase } from './supabase'
+import Captcha from '../Captcha'
 
 const TEL = '06 45 84 22 15'
 
@@ -28,6 +29,7 @@ function erreurConnexion(e: unknown): string {
   if (/already registered|already been registered/i.test(m)) return 'Un compte existe déjà avec cet e-mail. Connectez-vous, ou utilisez « Mot de passe oublié ».'
   if (/email address .* is invalid|error sending|sending .*email/i.test(m)) return `Nous ne pouvons pas créer votre compte en ligne pour le moment. Appelez-nous au ${TEL}, le Bureau le crée avec vous.`
   if (/password should be at least/i.test(m)) return 'Le mot de passe doit faire au moins 8 caractères.'
+  if (/captcha/i.test(m)) return 'La vérification anti-robot a échoué. Réessayez.'
   if (/rate limit|too many/i.test(m)) return 'Trop d\'essais d\'un coup. Patientez quelques minutes.'
   return m
 }
@@ -40,6 +42,8 @@ export function Connexion({ espace = 'Espace adhérent' }: { espace?: string }) 
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState('')
   const [ok, setOk] = useState('')
+  const [jeton, setJeton] = useState<string | null>(null)
+  const [essai, setEssai] = useState(0)
 
   function changer(m: typeof mode) { setMode(m); setErreur(''); setOk('') }
 
@@ -51,20 +55,22 @@ export function Connexion({ espace = 'Espace adhérent' }: { espace?: string }) 
     setErreur(''); setOk('')
     if (mode === 'inscription' && motDePasse !== String(d.get('confirmation'))) { setErreur('Les deux mots de passe ne sont pas identiques.'); return }
     setEnvoi(true)
+    const captchaToken = jeton ?? undefined
     if (mode === 'connexion') {
-      const { error } = await supabase.auth.signInWithPassword({ email, password: motDePasse })
+      const { error } = await supabase.auth.signInWithPassword({ email, password: motDePasse, options: { captchaToken } })
       if (error) setErreur(erreurConnexion(error))
     } else if (mode === 'inscription') {
-      const { data, error } = await supabase.auth.signUp({ email, password: motDePasse, options: { emailRedirectTo: RETOUR() } })
+      const { data, error } = await supabase.auth.signUp({ email, password: motDePasse, options: { emailRedirectTo: RETOUR(), captchaToken } })
       if (error) setErreur(erreurConnexion(error))
       // Sans session, Supabase attend la confirmation de l'adresse e-mail.
       else if (!data.session) setOk(`Compte créé ! Le Bureau l'active très vite. En cas de souci, appelez-nous au ${TEL}.`)
     } else {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: RETOUR() })
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: RETOUR(), captchaToken })
       if (error) setErreur(erreurConnexion(error))
       else setOk(`Si un compte existe avec cet e-mail, un lien part pour choisir un nouveau mot de passe. Rien reçu après quelques minutes ? Appelez-nous au ${TEL} : le Bureau vous donne un nouveau mot de passe.`)
     }
     setEnvoi(false)
+    setEssai((n) => n + 1)
   }
 
   const titre = { connexion: 'Se connecter', inscription: 'Créer mon compte', oubli: 'Mot de passe oublié' }[mode]
@@ -92,7 +98,8 @@ export function Connexion({ espace = 'Espace adhérent' }: { espace?: string }) 
               <label>Confirmer le mot de passe<input name="confirmation" type="password" required minLength={8} autoComplete="new-password" /></label>
             )}
             {mode === 'connexion' && <button type="button" className="esp-link" onClick={() => changer('oubli')}>Mot de passe oublié ?</button>}
-            <button className="esp-btn" disabled={envoi}>{envoi ? 'Un instant…' : bouton}</button>
+            <Captcha key={essai} onJeton={setJeton} onPanne={() => setErreur(`La vérification anti-robot ne se charge pas. Rechargez la page ou appelez-nous au ${TEL}.`)} />
+            <button className="esp-btn" disabled={envoi || !jeton}>{envoi ? 'Un instant…' : bouton}</button>
             {erreur && <p className="esp-err" role="alert">{erreur}</p>}
           </form>
         )}

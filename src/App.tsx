@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type FormEvent } from 'react'
 import { useCountUp, useMotion, usePointerParallax } from './motion'
 import { BasketScene, MarketScene, SharedDefs } from './scenes'
 import ChampVille from './ChampVille'
+import Captcha from './Captcha'
 
 const FACEBOOK = 'https://www.facebook.com/profile.php?id=61570108281468'
 const FICHE = 'https://drive.google.com/file/d/1PcrtDJr3N4-zxwTk8ZckMq1g6i3U-E1y/view'
@@ -217,6 +218,11 @@ const SOUHAITS = ["Poser une question sur l'adhésion", 'Réserver un panier sol
 function Adhesion() {
   const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle')
   const [envois, setEnvois] = useState(0)
+  const [jeton, setJeton] = useState<string | null>(null)
+  const [essai, setEssai] = useState(0)
+  const [panne, setPanne] = useState(false)
+  // Le captcha n'est chargé que si la personne commence à remplir le formulaire.
+  const [commence, setCommence] = useState(false)
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = e.currentTarget
@@ -227,10 +233,10 @@ function Adhesion() {
     setState('sending')
     try {
       // La demande est enregistrée dans la base, pour apparaître dans l'espace gestion.
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/demandes`, {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/deposer-demande`, {
         method: 'POST',
-        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-        body: JSON.stringify({ prenom: champ('prenom'), nom: champ('nom'), email: champ('email'), telephone: champ('telephone'), ville: champ('ville'), souhait: champ('souhait'), message: champ('message') }),
+        headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prenom: champ('prenom'), nom: champ('nom'), email: champ('email'), telephone: champ('telephone'), ville: champ('ville'), souhait: champ('souhait'), message: champ('message'), jeton }),
       })
       if (!res.ok) throw new Error(String(res.status))
       // Copie Netlify Forms, pour la notification par e-mail (sans bloquer si elle échoue).
@@ -240,6 +246,8 @@ function Adhesion() {
       setEnvois((n) => n + 1)
     } catch {
       setState('err')
+    } finally {
+      setEssai((n) => n + 1)
     }
   }
   return (
@@ -257,7 +265,7 @@ function Adhesion() {
         <p className="note">Un don ouvre droit à une réduction d'impôt de 66 % : si vous donnez 30 €, il ne vous en coûte que 10,20 €. Nous vous remettons un reçu fiscal.</p>
         <p className="note">Une fête, une kermesse ? Nous louons des tables et des bancs en bois, et 100 % des bénéfices financent nos actions.</p>
       </div>
-      <form onSubmit={onSubmit} data-reveal style={delay(120)}>
+      <form onSubmit={onSubmit} onFocus={() => setCommence(true)} data-reveal style={delay(120)}>
         <h3>Nous écrire</h3>
         <p className="hp"><label>Ne pas remplir <input name="bot-field" tabIndex={-1} autoComplete="off" /></label></p>
         <div className="row2">
@@ -275,7 +283,9 @@ function Adhesion() {
           <select name="souhait">{SOUHAITS.map((s) => <option key={s}>{s}</option>)}</select>
         </label>
         <label>Votre message<textarea name="message" rows={3} maxLength={3000} /></label>
-        <button className="pill" type="submit" disabled={state === 'sending'}>{state === 'sending' ? 'Envoi…' : 'Envoyer ma demande'}</button>
+        {commence && <Captcha key={essai} onJeton={(j) => { setJeton(j); if (j) setPanne(false) }} onPanne={() => setPanne(true)} />}
+        {panne && <p className="msg" role="alert">La vérification anti-robot ne se charge pas. Rechargez la page ou appelez le {TEL}.</p>}
+        <button className="pill" type="submit" disabled={state === 'sending' || !jeton}>{state === 'sending' ? 'Envoi…' : 'Envoyer ma demande'}</button>
         {state === 'ok' && <p className="msg" role="status">Merci ! Votre demande est bien reçue, nous vous recontactons très vite.</p>}
         {state === 'err' && <p className="msg" role="alert">L'envoi a échoué. Écrivez-nous à {EMAIL} ou appelez le {TEL}.</p>}
         <p className="legal">Vos informations servent uniquement à vous répondre. <a href="/mentions-legales#confidentialite">Confidentialité et vos droits</a></p>
