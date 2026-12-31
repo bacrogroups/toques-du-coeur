@@ -31,7 +31,7 @@ export default function Legal() {
             <li>E-mail : <a href={`mailto:${EMAIL}`}>{EMAIL}</a></li>
             <li>Téléphone : <a href="tel:+33645842215">{TEL}</a></li>
           </ul>
-          <p>Direction de la publication : la présidence de l'association.</p>
+          <p>Directeur de la publication : Vincent Bacro, président de l'association.</p>
           <p>Conception du site : Studio Instinct. Photos : Les Toqués du Cœur.</p>
         </Bloc>
 
@@ -58,7 +58,7 @@ export default function Legal() {
           <p>Des services techniques nous aident à faire fonctionner le site :</p>
           <ul>
             <li>Supabase conserve les comptes et les demandes, à Paris.</li>
-            <li>Netlify affiche le site et garde une copie des messages du formulaire de contact. Cette société est américaine et adhère au cadre de protection des données entre l'Union européenne et les États-Unis.</li>
+            <li>Netlify affiche le site et reçoit votre adresse IP. Cette société est américaine et adhère au cadre de protection des données entre l'Union européenne et les États-Unis.</li>
             <li>Google fournit les polices d'écriture et la fiche à télécharger. Il reçoit alors votre adresse IP.</li>
             <li>Cloudflare vérifie que les formulaires sont remplis par une personne et non par un robot. Il reçoit votre adresse IP et des informations sur votre navigateur.</li>
             <li>Le service public geo.api.gouv.fr trouve votre ville à partir du code postal.</li>
@@ -66,7 +66,9 @@ export default function Legal() {
         </Bloc>
 
         <Bloc titre="Combien de temps nous les gardons">
-          <p>Pendant toute la durée de votre adhésion, ou le temps de traiter votre demande. Elles restent ensuite enregistrées jusqu'à leur suppression par le bureau. Vous pouvez la demander à tout moment.</p>
+          <p>Votre fiche d'adhérent : pendant votre adhésion, puis 3 ans au plus après votre départ.</p>
+          <p>Un message envoyé par le formulaire : le temps de traiter votre demande, puis jusqu'à sa suppression par le bureau.</p>
+          <p>Vous pouvez demander leur suppression à tout moment.</p>
         </Bloc>
 
         <Bloc titre="Vos droits">

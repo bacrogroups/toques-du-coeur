@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { aujourdhui, dateCourte, dateLongue, message, supabase, type Evenement, type Foyer } from '../adherent/supabase'
 import ChampVille from '../ChampVille'
+import RelierCompte from './RelierCompte'
 import { etatAdhesion, finDansUnAn, LIBELLE_ETAT, noterAdhesionPayee, numero, recherche, telechargerCsv, type EtatAdhesion, type Role } from './outils'
 
 type Filtre = 'tous' | EtatAdhesion
@@ -27,6 +28,7 @@ export default function Adherents({ role }: { role: Role }) {
     const list = (data ?? []) as Foyer[]
     setFoyers(list)
     setOuvert((o) => (o ? list.find((f) => f.id === o.id) ?? null : null))
+    return list
   }, [])
   useEffect(() => { void charger() }, [charger])
 
@@ -94,13 +96,13 @@ export default function Adherents({ role }: { role: Role }) {
         </div>
       )}
 
-      {ouvert && <Fiche foyer={ouvert} role={role} acces={ouvert.user_id ? acces[ouvert.user_id] : undefined} onClose={() => setOuvert(null)} onChange={charger} />}
-      {creation && <NouveauFoyer onClose={() => setCreation(false)} onCreated={charger} />}
+      {ouvert && <Fiche key={ouvert.id} foyer={ouvert} tous={foyers ?? []} onRelie={async (id) => { const l = await charger(); setOuvert(l.find((f) => f.id === id) ?? null) }} role={role} acces={ouvert.user_id ? acces[ouvert.user_id] : undefined} onClose={() => setOuvert(null)} onChange={async () => { await charger() }} />}
+      {creation && <NouveauFoyer onClose={() => setCreation(false)} onCreated={async () => { await charger() }} />}
     </>
   )
 }
 
-function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; role: Role; acces?: 'admin' | 'benevole'; onClose: () => void; onChange: () => Promise<void> }) {
+function Fiche({ tous, onRelie, foyer: f, role, acces, onClose, onChange }: { tous: Foyer[]; onRelie: (id: string) => Promise<void>; foyer: Foyer; role: Role; acces?: 'admin' | 'benevole'; onClose: () => void; onChange: () => Promise<void> }) {
   const [resas, setResas] = useState<Resa[]>([])
   const [dates, setDates] = useState<Evenement[]>([])
   const [evt, setEvt] = useState('')
@@ -160,7 +162,7 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
 
   async function supprimer() {
     const qui = `${f.prenom} ${f.nom}`
-    if (!window.confirm(`Supprimer définitivement ${qui} (${numero(f)}) ?\n\nSa carte, ses réservations de paniers et ses demandes de location seront effacées${f.user_id ? ', ainsi que son compte en ligne' : ''}. Cette action ne peut pas être annulée.`)) return
+    if (!window.confirm(`Supprimer définitivement ${qui} (${numero(f)}) ?\n\nSa carte, ses réservations de paniers, ses demandes de location et les messages envoyés par le formulaire seront effacés${f.user_id ? ', ainsi que son compte en ligne' : ''}. Cette action ne peut pas être annulée.`)) return
     setOccupe(true); setMsg(null)
     const { error } = await supabase.rpc('supprimer_foyer', { foyer: f.id })
     setOccupe(false)
@@ -219,6 +221,8 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
 
         {role === 'admin' && f.user_id && <MotDePasse foyer={f} />}
 
+        {role === 'admin' && (!f.user_id || etat === 'attente') && <RelierCompte foyer={f} tous={tous} onRelie={onRelie} />}
+
         {role === 'admin' && f.user_id && (
           <>
             <h3>Accès à la gestion</h3>
@@ -263,7 +267,7 @@ function Fiche({ foyer: f, role, acces, onClose, onChange }: { foyer: Foyer; rol
         {role === 'admin' && (
           <>
             <h3>Supprimer</h3>
-            <p className="esp-small">Efface définitivement ce foyer{f.user_id ? ' et son compte en ligne' : ''}, avec ses réservations. À réserver aux doublons et aux demandes de suppression.</p>
+            <p className="esp-small">Efface définitivement ce foyer{f.user_id ? ' et son compte en ligne' : ''}, avec ses réservations et les demandes envoyées par le formulaire. À réserver aux départs et aux demandes de suppression.</p>
             <button className="ges-mini danger" disabled={occupe} onClick={supprimer}>Supprimer cet adhérent</button>
           </>
         )}

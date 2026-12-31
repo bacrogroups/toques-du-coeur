@@ -20,17 +20,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- Formulaire statique détecté par Netlify Forms au build ; le formulaire React envoie vers lui. -->
-    <form name="adhesion" netlify netlify-honeypot="bot-field" hidden>
-      <input type="text" name="prenom" />
-      <input type="text" name="nom" />
-      <input type="email" name="email" />
-      <input type="tel" name="telephone" />
-      <input type="text" name="ville" />
-      <input type="text" name="souhait" />
-      <textarea name="message"></textarea>
-      <input type="text" name="bot-field" />
-    </form>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -59,7 +59,7 @@ function Connecte({ session }: { session: Session }) {
         <section className="esp-card">
           <span className="eyebrow">Première visite</span>
           <h1>Votre foyer</h1>
-          <p>Quelques informations suffisent. Elles servent seulement à préparer les paniers. L'adhésion, elle, se fait avec la <a href={FICHE} target="_blank" rel="noopener">fiche papier</a>.</p>
+          <p>Quelques informations suffisent. Elles servent seulement à préparer les paniers. L'adhésion, elle, se fait avec la <a href={FICHE} target="_blank" rel="noopener">fiche papier</a>. Déjà adhérent ? Remplissez quand même : le Bureau reliera ce compte à votre carte.</p>
           <ProfilForm userId={session.user.id} onSaved={charger} />
         </section>
       </main>

@@ -227,7 +227,6 @@ function Adhesion() {
     e.preventDefault()
     const form = e.currentTarget
     const data = new FormData(form)
-    data.set('form-name', 'adhesion')
     if (data.get('bot-field')) { setState('ok'); form.reset(); return }
     const champ = (k: string) => String(data.get(k) ?? '').trim() || null
     setState('sending')
@@ -239,8 +238,6 @@ function Adhesion() {
         body: JSON.stringify({ prenom: champ('prenom'), nom: champ('nom'), email: champ('email'), telephone: champ('telephone'), ville: champ('ville'), souhait: champ('souhait'), message: champ('message'), jeton }),
       })
       if (!res.ok) throw new Error(String(res.status))
-      // Copie Netlify Forms, pour la notification par e-mail (sans bloquer si elle échoue).
-      void fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(data as unknown as Record<string, string>).toString() }).catch(() => {})
       setState('ok')
       form.reset()
       setEnvois((n) => n + 1)
