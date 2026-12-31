@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { aujourdhui, dateLongue, heure, message, supabase, type Evenement, type Foyer } from '../adherent/supabase'
-import { etatAdhesion, LIBELLE_ETAT, numero, recherche, telechargerCsv, type Role } from './outils'
+import { etatAdhesion, LIBELLE_ETAT, numero, plusJours, recherche, telechargerCsv, type Role } from './outils'
 import Pointage from './Pointage'
 
 export type Ligne = { id: string; statut: 'reservee' | 'retiree' | 'annulee'; retiree_at: string | null; foyers: Foyer }
 
-export default function Distributions({ role }: { role: Role }) {
+export default function Distributions({ role, date = null }: { role: Role; date?: Evenement | null }) {
   const [evenements, setEvenements] = useState<Evenement[] | null>(null)
   const [passes, setPasses] = useState(false)
-  const [ouvert, setOuvert] = useState<Evenement | null>(null)
+  const [ouvert, setOuvert] = useState<Evenement | null>(date)
   const [edition, setEdition] = useState<Evenement | 'nouveau' | null>(null)
   const [erreur, setErreur] = useState('')
 
@@ -197,10 +197,21 @@ export function AjoutFoyer({ evenement, role, onClose, onDone, pointer = false }
   )
 }
 
+/** Le même jour chaque semaine, de `debut` à `fin` compris (un an au plus). */
+function chaqueSemaine(debut: string, fin: string): string[] {
+  const jours: string[] = []
+  for (let j = debut; j <= fin && jours.length < 53; j = plusJours(j, 7)) jours.push(j)
+  return jours
+}
+
 function FormEvenement({ evenement: e, onClose, onSaved }: { evenement: Evenement | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const [type, setType] = useState<Evenement['type']>(e?.type ?? 'distribution')
   const [erreur, setErreur] = useState('')
   const [envoi, setEnvoi] = useState(false)
+  const [jour, setJour] = useState(e?.jour ?? '')
+  const [repete, setRepete] = useState(false)
+  const [fin, setFin] = useState('')
+  const jours = repete && jour && fin ? chaqueSemaine(jour, fin) : []
   async function enregistrer(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault()
     const d = new FormData(ev.currentTarget)
@@ -216,8 +227,18 @@ function FormEvenement({ evenement: e, onClose, onSaved }: { evenement: Evenemen
       publie: d.get('publie') === 'on',
     }
     if (champs.heure_fin <= champs.heure_debut) { setErreur('L\'heure de fin doit suivre l\'heure de début.'); return }
-    setEnvoi(true)
-    const { error } = e ? await supabase.from('evenements').update(champs).eq('id', e.id) : await supabase.from('evenements').insert(champs)
+    if (repete && fin < jour) { setErreur('La dernière date doit suivre la première.'); return }
+    setEnvoi(true); setErreur('')
+    let creer = [champs]
+    if (jours.length) {
+      // On ne recrée pas une date qui existe déjà.
+      const { data: deja, error: lecture } = await supabase.from('evenements').select('jour').eq('type', type).gte('jour', jour).lte('jour', fin)
+      if (lecture) { setEnvoi(false); setErreur(message(lecture)); return }
+      const pris = new Set((deja ?? []).map((x) => x.jour as string))
+      creer = jours.filter((j) => !pris.has(j)).map((j) => ({ ...champs, jour: j }))
+      if (creer.length === 0) { setEnvoi(false); setErreur('Toutes ces dates existent déjà.'); return }
+    }
+    const { error } = e ? await supabase.from('evenements').update(champs).eq('id', e.id) : await supabase.from('evenements').insert(creer)
     setEnvoi(false)
     if (error) setErreur(message(error)); else { await onSaved(); onClose() }
   }
@@ -235,7 +256,18 @@ function FormEvenement({ evenement: e, onClose, onSaved }: { evenement: Evenemen
               ))}
             </div>
           </fieldset>
-          <label>Date<input name="jour" type="date" required defaultValue={e?.jour} min={e ? undefined : aujourdhui()} /></label>
+          <label>Date<input name="jour" type="date" required value={jour} onChange={(ev) => setJour(ev.target.value)} min={e ? undefined : aujourdhui()} /></label>
+          {!e && (
+            <div className="ges-repete">
+              <label className="ges-check"><input type="checkbox" checked={repete} onChange={(ev) => setRepete(ev.target.checked)} /> Répéter chaque semaine</label>
+              {repete && (
+                <>
+                  <label>Jusqu'au<input type="date" required value={fin} onChange={(ev) => setFin(ev.target.value)} min={jour || aujourdhui()} /></label>
+                  {jours.length > 0 && <p className="esp-note">{jours.length} date{jours.length > 1 ? "s" : ""}, du {dateLongue(jours[0])} au {dateLongue(jours[jours.length - 1])}. Une semaine sans distribution ? Vous pourrez supprimer la date ensuite.</p>}
+                </>
+              )}
+            </div>
+          )}
           <div className="esp-two">
             <label>Début<input name="heure_debut" type="time" required defaultValue={e?.heure_debut.slice(0, 5) ?? '10:00'} /></label>
             <label>Fin<input name="heure_fin" type="time" required defaultValue={e?.heure_fin.slice(0, 5) ?? '12:00'} /></label>
@@ -247,8 +279,8 @@ function FormEvenement({ evenement: e, onClose, onSaved }: { evenement: Evenemen
             </>
           ) : <p className="esp-note">Le lieu du marché n'est jamais affiché sur le site.</p>}
           <label>Note pour les adhérents (facultatif)<input name="note" maxLength={200} defaultValue={e?.note ?? ''} placeholder="Ex. : pensez à votre sac" /></label>
-          <label className="ges-check"><input type="checkbox" name="publie" defaultChecked={e?.publie ?? true} /> Visible par les adhérents</label>
-          <button className="esp-btn" disabled={envoi}>{e ? 'Enregistrer' : 'Créer la date'}</button>
+          <label className="ges-check"><input type="checkbox" name="publie" defaultChecked={e?.publie ?? true} /> Visible sur le site et dans l'espace adhérent</label>
+          <button className="esp-btn" disabled={envoi}>{e ? 'Enregistrer' : jours.length > 1 ? `Créer ${jours.length} dates` : 'Créer la date'}</button>
           {erreur && <p className="esp-err" role="alert">{erreur}</p>}
         </form>
       </aside>

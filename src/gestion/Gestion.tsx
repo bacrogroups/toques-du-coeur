@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Connexion, NouveauMotDePasse, useSession } from '../adherent/Connexion'
 import DoubleAuth, { CodeConnexion, codeAttendu } from '../adherent/DoubleAuth'
-import { supabase } from '../adherent/supabase'
+import { supabase, type Evenement } from '../adherent/supabase'
 import type { Role } from './outils'
 import Tableau from './Tableau'
 import Adherents from './Adherents'
@@ -17,18 +17,15 @@ import './gestion.css'
 
 export type Page = 'tableau' | 'demandes' | 'adherents' | 'distributions' | 'collectivites' | 'planning' | 'messages' | 'statistiques' | 'equipe' | 'securite'
 
-const PAGES: { id: Page; label: string; icone: string; admin?: boolean }[] = [
-  { id: 'tableau', label: 'Tableau de bord', icone: '🏠' },
-  { id: 'demandes', label: 'Demandes', icone: '📥' },
-  { id: 'adherents', label: 'Adhérents', icone: '👥' },
-  { id: 'distributions', label: 'Distributions', icone: '🧺' },
-  { id: 'collectivites', label: 'Collectivités', icone: '🏛️' },
-  { id: 'planning', label: 'Planning', icone: '📅' },
-  { id: 'messages', label: 'Messages', icone: '✉️', admin: true },
-  { id: 'statistiques', label: 'Statistiques', icone: '📊' },
-  { id: 'equipe', label: 'Équipe', icone: '🔑', admin: true },
-  { id: 'securite', label: 'Ma sécurité', icone: '🔒' },
+/** Cinq entrées de menu ; les pages d'une même entrée se suivent en onglets. */
+const MENU: { label: string; icone: string; pages: { id: Page; label: string; admin?: boolean }[] }[] = [
+  { label: 'Accueil', icone: '🏠', pages: [{ id: 'tableau', label: 'Accueil' }] },
+  { label: 'Distributions', icone: '🧺', pages: [{ id: 'distributions', label: 'Dates' }, { id: 'planning', label: 'Bénévoles' }] },
+  { label: 'Adhérents', icone: '👥', pages: [{ id: 'adherents', label: 'Adhérents' }, { id: 'demandes', label: 'Demandes' }] },
+  { label: 'Collectivités', icone: '🏛️', pages: [{ id: 'collectivites', label: 'Collectivités' }] },
+  { label: 'Plus', icone: '⚙️', pages: [{ id: 'messages', label: 'Messages', admin: true }, { id: 'statistiques', label: 'Statistiques' }, { id: 'equipe', label: 'Équipe', admin: true }, { id: 'securite', label: 'Sécurité' }] },
 ]
+const PAGES = MENU.flatMap((m) => m.pages)
 
 export default function Gestion() {
   const { session, reinitialisation, finReinitialisation } = useSession()
@@ -96,12 +93,13 @@ function Interface({ role, email, userId }: { role: Role; email: string; userId:
     window.addEventListener('hashchange', ecoute)
     return () => window.removeEventListener('hashchange', ecoute)
   }, [])
-  const aller = (p: Page) => { window.location.hash = p; window.scrollTo(0, 0) }
-  const visibles = PAGES.filter((p) => !p.admin || role === 'admin')
-  const p = visibles.some((x) => x.id === page) ? page : 'tableau'
+  // Date à ouvrir directement en arrivant sur « Distributions » depuis l'accueil.
+  const [dateOuverte, setDateOuverte] = useState<Evenement | null>(null)
+  const aller = (p: Page, date?: Evenement) => { setDateOuverte(date ?? null); window.location.hash = p; window.scrollTo(0, 0) }
+  const menu = MENU.map((m) => ({ ...m, pages: m.pages.filter((x) => !x.admin || role === 'admin') }))
+  const p = menu.some((m) => m.pages.some((x) => x.id === page)) ? page : 'tableau'
+  const groupe = menu.find((m) => m.pages.some((x) => x.id === p))!
   const [nouvelles, setNouvelles] = useState(0)
-  // Sur téléphone, les onglets défilent : on garde l'onglet ouvert visible.
-  useEffect(() => { document.querySelector('.ges-side nav a[aria-current="page"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [p])
   useEffect(() => {
     void supabase.from('demandes').select('id', { count: 'exact', head: true }).eq('statut', 'nouvelle').then(({ count }) => setNouvelles(count ?? 0))
   }, [page])
@@ -111,8 +109,11 @@ function Interface({ role, email, userId }: { role: Role; email: string; userId:
       <aside className="ges-side">
         <a href="/" className="ges-logo" aria-label="Retour au site"><img src="/assets/logo.png" alt="Les Toqués du Cœur" /></a>
         <nav aria-label="Gestion">
-          {visibles.map((x) => (
-            <a key={x.id} href={'#' + x.id} aria-current={p === x.id ? 'page' : undefined}><span aria-hidden="true">{x.icone}</span>{x.label}{x.id === 'demandes' && nouvelles > 0 && <b className="ges-count" aria-label={`${nouvelles} nouvelles`}>{nouvelles}</b>}</a>
+          {menu.map((m) => (
+            <a key={m.label} href={'#' + m.pages[0].id} onClick={() => setDateOuverte(null)} aria-current={m === groupe ? 'page' : undefined}>
+              <span aria-hidden="true">{m.icone}</span>{m.label}
+              {nouvelles > 0 && m.pages.some((x) => x.id === 'demandes') && <b className="ges-count" aria-label={`${nouvelles} demande${nouvelles > 1 ? 's' : ''} à traiter`}>{nouvelles}</b>}
+            </a>
           ))}
         </nav>
         <div className="ges-me">
@@ -123,10 +124,17 @@ function Interface({ role, email, userId }: { role: Role; email: string; userId:
         </div>
       </aside>
       <main className="ges-main">
+        {groupe.pages.length > 1 && (
+          <nav className="ges-onglets" aria-label={groupe.label}>
+            {groupe.pages.map((x) => (
+              <a key={x.id} href={'#' + x.id} onClick={() => setDateOuverte(null)} aria-current={p === x.id ? 'page' : undefined}>{x.label}{x.id === 'demandes' && nouvelles > 0 ? ` (${nouvelles})` : ''}</a>
+            ))}
+          </nav>
+        )}
         {p === 'tableau' && <Tableau role={role} aller={aller} />}
         {p === 'demandes' && <Demandes role={role} />}
         {p === 'adherents' && <Adherents role={role} />}
-        {p === 'distributions' && <Distributions role={role} />}
+        {p === 'distributions' && <Distributions key={dateOuverte?.id ?? 'liste'} role={role} date={dateOuverte} />}
         {p === 'collectivites' && <Collectivites role={role} />}
         {p === 'planning' && <Planning role={role} userId={userId} />}
         {p === 'messages' && <Messages />}

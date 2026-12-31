@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { aujourdhui, dateCourte, dateLongue, heure, message, supabase, type Evenement, type Foyer } from '../adherent/supabase'
 import { etatAdhesion, numero, plusJours, type Role } from './outils'
 import type { Page } from './Gestion'
+import Pointage from './Pointage'
 
 type Location = { id: string; date_debut: string; date_fin: string; tables: number; bancs: number; message: string | null; foyers: { prenom: string; nom: string; telephone: string | null; email: string | null } }
 
-export default function Tableau({ role, aller }: { role: Role; aller: (p: Page) => void }) {
+export default function Tableau({ role, aller }: { role: Role; aller: (p: Page, date?: Evenement) => void }) {
+  const [pointage, setPointage] = useState(false)
   const [prochaine, setProchaine] = useState<Evenement | null | undefined>(undefined)
   const [compte, setCompte] = useState({ reservees: 0, retirees: 0 })
   const [benevoles, setBenevoles] = useState(0)
@@ -56,14 +58,18 @@ export default function Tableau({ role, aller }: { role: Role; aller: (p: Page) 
   const actifs = foyers.filter((f) => ['active', 'bientot'].includes(etatAdhesion(f))).length
   const max = prochaine?.paniers_max ?? null
 
+  const jourJ = prochaine?.jour === aujourdhui()
+
+  if (pointage && prochaine) return <Pointage evenement={prochaine} role={role} fermer={() => { setPointage(false); void charger() }} />
+
   return (
     <>
-      <div className="ges-head"><h1>Tableau de bord</h1></div>
+      <div className="ges-head"><h1>Accueil</h1></div>
       {erreur && <p className="esp-err" role="alert">{erreur}</p>}
 
       <div className="ges-grid">
         <section className="ges-card big">
-          <span className="eyebrow">Prochaine distribution</span>
+          <span className="eyebrow">{jourJ ? "Distribution aujourd'hui" : 'Prochaine distribution'}</span>
           {prochaine === undefined ? <p className="esp-small">Chargement…</p> : prochaine ? (
             <>
               <h2 className="cap">{dateLongue(prochaine.jour)}</h2>
@@ -74,9 +80,9 @@ export default function Tableau({ role, aller }: { role: Role; aller: (p: Page) 
                 <div><b>{compte.retirees}</b><span>déjà retirés</span></div>
                 <div><b>{benevoles}</b><span>bénévoles inscrits</span></div>
               </div>
-              <div className="ges-row">
-                <button className="esp-btn" onClick={() => aller('distributions')}>Voir les réservations</button>
-              </div>
+              {jourJ && <button className="esp-btn ges-pointer" onClick={() => setPointage(true)}>📷 Pointer les paniers</button>}
+              <button className={'esp-btn' + (jourJ ? ' soft' : '')} onClick={() => aller('distributions', prochaine)}>Voir les réservations</button>
+              {!jourJ && <p className="esp-small">Le jour même, un bouton « Pointer les paniers » apparaît ici.</p>}
             </>
           ) : (
             <>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { aujourdhui, dateCourte, dateLongue, message, supabase, type Evenement, type Message } from '../adherent/supabase'
+import { ENVOIS_ACTIFS, aujourdhui, dateCourte, dateLongue, message, supabase, type Evenement, type Message } from '../adherent/supabase'
 import { plusJours } from './outils'
 
 const CIBLES: Record<Message['cible'], string> = {
@@ -40,7 +40,7 @@ export default function Messages() {
     ev.preventDefault()
     const form = ev.currentTarget
     const d = new FormData(form)
-    const parEmail = d.get('par_email') === 'on', parSms = d.get('par_sms') === 'on', publie = d.get('publie') === 'on'
+    const parEmail = d.get('par_email') === 'on', parSms = d.get('par_sms') === 'on', publie = !ENVOIS_ACTIFS || d.get('publie') === 'on'
     if (!parEmail && !parSms && !publie) { setEtat({ ok: false, texte: 'Choisissez au moins une façon de diffuser le message.' }); return }
     setEnvoi(true); setEtat(null)
     const { data, error } = await supabase.from('messages').insert({
@@ -74,7 +74,7 @@ export default function Messages() {
 
   return (
     <>
-      <div className="ges-head"><h1>Messages groupés</h1></div>
+      <div className="ges-head"><h1>Messages aux adhérents</h1></div>
       <section className="ges-card">
         <h2>Nouveau message</h2>
         <form className="esp-form" onSubmit={publier}>
@@ -92,12 +92,12 @@ export default function Messages() {
               </select>
             </label>
           )}
-          <fieldset className="esp-field">
+          {ENVOIS_ACTIFS ? <fieldset className="esp-field">
             <legend>Comment le diffuser ?</legend>
             <label className="ges-check"><input type="checkbox" name="publie" defaultChecked /> Afficher dans l'espace adhérent</label>
             <label className="ges-check"><input type="checkbox" name="par_email" /> Envoyer par e-mail</label>
             <label className="ges-check"><input type="checkbox" name="par_sms" /> Envoyer par SMS (payant)</label>
-          </fieldset>
+          </fieldset> : <p className="esp-note">Le message s'affiche dans l'espace adhérent, en haut de « Mon panier ».</p>}
           <label>Ne plus l'afficher après le (facultatif)<input name="expire_le" type="date" min={aujourdhui()} defaultValue={plusJours(aujourdhui(), 14)} /></label>
           <button className="esp-btn" disabled={envoi}>{envoi ? 'Envoi…' : 'Publier le message'}</button>
           {etat && <p className={etat.ok ? 'esp-ok' : 'esp-err'} role={etat.ok ? 'status' : 'alert'}>{etat.texte}</p>}
@@ -116,7 +116,7 @@ export default function Messages() {
                 <span className="ges-row wrap">
                   {m.publie && <span className={'ges-tag ' + (expire ? 'terminee' : 'active')}>{expire ? 'Plus affiché' : 'Affiché sur le site'}</span>}
                   {m.envoye_at && <span className="ges-tag active">{m.envois} envoi{m.envois > 1 ? 's' : ''}</span>}
-                  {(m.par_email || m.par_sms) && !m.envoye_at && <button className="ges-mini ok" onClick={() => renvoyer(m)}>Envoyer {m.par_email ? 'l\'e-mail' : 'le SMS'}</button>}
+                  {ENVOIS_ACTIFS && (m.par_email || m.par_sms) && !m.envoye_at && <button className="ges-mini ok" onClick={() => renvoyer(m)}>Envoyer {m.par_email ? 'l\'e-mail' : 'le SMS'}</button>}
                   <button className="ges-mini" onClick={() => supprimer(m)}>Supprimer</button>
                 </span>
               </li>

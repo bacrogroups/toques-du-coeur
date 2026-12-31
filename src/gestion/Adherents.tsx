@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { aujourdhui, dateCourte, dateLongue, message, supabase, type Evenement, type Foyer } from '../adherent/supabase'
+import { ENVOIS_ACTIFS, aujourdhui, dateCourte, dateLongue, message, supabase, type Evenement, type Foyer } from '../adherent/supabase'
 import ChampVille from '../ChampVille'
 import RelierCompte from './RelierCompte'
 import { etatAdhesion, finDansUnAn, LIBELLE_ETAT, noterAdhesionPayee, numero, recherche, telechargerCsv, type EtatAdhesion, type Role } from './outils'
@@ -202,7 +202,7 @@ function Fiche({ tous, onRelie, foyer: f, role, acces, onClose, onChange }: { to
             ? <EmailFoyer foyer={f} onSaved={onChange} />
             : f.email ? <a href={`mailto:${f.email}`}>{f.email}</a> : '—'}</dd>
           <dt>Téléphone</dt><dd>{f.telephone ? <a href={`tel:${f.telephone.replace(/\s/g, '')}`}>{f.telephone}</a> : '—'}</dd>
-          <dt>Rappels</dt><dd>{{ email: 'Par e-mail', sms: 'Par SMS', aucun: 'Aucun' }[f.rappel]}</dd>
+          {ENVOIS_ACTIFS && <><dt>Rappels</dt><dd>{{ email: 'Par e-mail', sms: 'Par SMS', aucun: 'Aucun' }[f.rappel]}</dd></>}
           <dt>Fin d'adhésion</dt><dd>{f.adhesion_fin ? dateCourte(f.adhesion_fin) : '—'}</dd>
           <dt>Inscrit le</dt><dd>{dateCourte(f.created_at.slice(0, 10))}{!f.user_id && ' · sans compte'}</dd>
         </dl>
@@ -322,15 +322,15 @@ function ModifierFiche({ foyer: f, onClose, onSaved }: { foyer: Foyer; onClose: 
     const texte = (k: string) => String(d.get(k) ?? '').trim() || null
     const telephone = texte('telephone')
     const email = f.user_id ? f.email : texte('email')?.toLowerCase() ?? null
-    if (rappel === 'sms' && !telephone) { setErreur('Indiquez un numéro de portable pour les rappels par SMS.'); return }
-    if (rappel === 'email' && !email) { setErreur('Indiquez un e-mail pour les rappels par e-mail.'); return }
+    if (ENVOIS_ACTIFS && rappel === 'sms' && !telephone) { setErreur('Indiquez un numéro de portable pour les rappels par SMS.'); return }
+    if (ENVOIS_ACTIFS && rappel === 'email' && !email) { setErreur('Indiquez un e-mail pour les rappels par e-mail.'); return }
     const champs: Partial<Foyer> = {
       prenom: texte('prenom') ?? f.prenom,
       nom: texte('nom') ?? f.nom,
       telephone,
       ville: texte('ville'),
       nb_personnes: Number(d.get('nb_personnes')),
-      rappel,
+      ...(ENVOIS_ACTIFS ? { rappel } : {}),
       adhesion_fin: texte('adhesion_fin'),
     }
     if (!f.user_id) champs.email = email
@@ -355,13 +355,13 @@ function ModifierFiche({ foyer: f, onClose, onSaved }: { foyer: Foyer; onClose: 
         <label>Personnes<input name="nb_personnes" type="number" min={1} max={20} defaultValue={f.nb_personnes} required /></label>
         <label>Fin d'adhésion<input name="adhesion_fin" type="date" defaultValue={f.adhesion_fin ?? ''} /></label>
       </div>
-      <label>Rappel la veille
+      {ENVOIS_ACTIFS && <label>Rappel la veille
         <select value={rappel} onChange={(e) => setRappel(e.target.value as Foyer['rappel'])}>
           <option value="email">Par e-mail</option>
           <option value="sms">Par SMS</option>
           <option value="aucun">Aucun</option>
         </select>
-      </label>
+      </label>}
       <div className="ges-row">
         <button className="esp-btn" disabled={envoi}>{envoi ? 'Un instant…' : 'Enregistrer'}</button>
         <button type="button" className="esp-btn soft" onClick={onClose}>Annuler</button>
@@ -408,7 +408,7 @@ function NouveauFoyer({ onClose, onCreated }: { onClose: () => void; onCreated: 
       <aside className="ges-drawer" role="dialog" aria-modal="true" aria-label="Ajouter un foyer" onClick={(e) => e.stopPropagation()}>
         <button className="ges-close" onClick={onClose} aria-label="Fermer">×</button>
         <h2>Ajouter un foyer sans compte</h2>
-        <p className="esp-small">Pour une personne sans smartphone : l'équipe réserve et pointe ses paniers à sa place. Sa carte se retrouve par son nom ou son numéro. Avec un e-mail, elle recevra aussi les rappels et les messages du bureau.</p>
+        <p className="esp-small">Pour une personne sans smartphone : l'équipe réserve et pointe ses paniers à sa place. Sa carte se retrouve par son nom ou son numéro.{ENVOIS_ACTIFS && ' Avec un e-mail, elle recevra aussi les rappels et les messages du bureau.'}</p>
         <form className="esp-form" onSubmit={creer}>
           <div className="esp-two">
             <label>Prénom<input name="prenom" required maxLength={80} /></label>

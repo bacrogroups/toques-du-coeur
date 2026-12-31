@@ -154,15 +154,26 @@
   .ges-row{flex-wrap:wrap}
   .ges-table td,.ges-table th{padding-inline:8px}
   .ges-table td:first-child,.ges-table th:first-child{padding-left:14px}
-  .ges-side{position:sticky;z-index:20;height:auto;flex-direction:row;align-items:center;gap:8px;padding:8px 10px;box-shadow:0 1px 0 var(--line);overflow-x:auto;overflow-y:hidden}
-  .ges-logo img{height:34px}
-  .ges-side nav{display:flex;gap:4px}
-  .ges-side nav a{padding:8px 10px;font-size:14px;white-space:nowrap}
-  .ges-me{margin:0;padding:6px 10px;flex:none}
+  .ges-side{position:static;height:auto;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px;box-shadow:0 1px 0 var(--line);overflow:visible}
+  .ges-logo img{height:38px}
+  /* Le menu passe en bas, à portée de pouce, comme dans l'espace adhérent */
+  .ges-side nav{position:fixed;inset:auto 0 0;z-index:30;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--white);box-shadow:0 -1px 0 var(--line)}
+  .ges-side nav a{position:relative;flex-direction:column;justify-content:center;gap:2px;min-height:56px;padding:6px 0;font-size:12px;font-weight:800}
+  .ges-side nav a span{font-size:22px;line-height:1.1}
+  .ges-side nav .ges-count{position:absolute;top:2px;left:55%;margin:0}
+  .ges-me{display:flex;gap:14px;margin:0;padding:0;background:none}
   .ges-me span,.ges-me b{display:none}
-  .ges-main{padding:18px 16px 60px}
+  .ges-main{padding:18px 16px calc(96px + env(safe-area-inset-bottom))}
   .hide-s{display:none}
 }
 .ges-side .ges-count{display:block;line-height:1.5;margin-left:auto;min-width:22px;padding:1px 7px;border-radius:999px;background:var(--rose-deep);color:#fff;font-size:12px;font-weight:800;text-align:center}
 .ges-mini.danger{background:var(--rose-soft);color:var(--rose-deep);box-shadow:none}
 .ges-recettes{justify-items:stretch;margin-bottom:16px}
+
+/* Onglets d'une même entrée du menu */
+.ges-onglets{display:flex;flex-wrap:wrap;gap:4px;justify-self:start;max-width:100%;padding:4px;border-radius:16px;background:var(--cream)}
+.ges-onglets a{padding:9px 16px;border-radius:12px;font-size:15px;font-weight:800;color:var(--muted);text-decoration:none}
+.ges-onglets a[aria-current="page"]{background:var(--white);color:var(--rose-deep);box-shadow:0 0 0 1px var(--line)}
+.ges-pointer{min-height:72px;font-size:21px}
+.ges-repete{display:grid;gap:14px}
+@media(max-width:480px){.ges-onglets{gap:0}.ges-onglets a{padding:9px 10px;font-size:14px}}

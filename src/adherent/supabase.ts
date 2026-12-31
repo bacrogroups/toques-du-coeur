@@ -59,16 +59,13 @@ export function aujourdhui(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** « 1 janvier » s'écrit « 1er janvier ». */
-const premier = (s: string) => s.replace(/(^|\s)1 (?=\p{L})/u, '$11er ')
+export { dateCourte, dateLongue, heure } from '../dates'
 
-export const dateLongue = (iso: string) =>
-  premier(new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))
-
-export const dateCourte = (iso: string) =>
-  premier(new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }))
-
-export const heure = (t: string) => t.slice(0, 5).replace(/^0/, '').replace(':', '\u00a0h\u00a0').replace('\u00a0h\u00a000', '\u00a0h')
+/**
+ * Les envois par e-mail et SMS (rappel la veille, messages groupés) ne sont pas encore branchés.
+ * Tant que c'est `false`, le site ne les propose nulle part. Passer à `true` une fois Brevo configuré.
+ */
+export const ENVOIS_ACTIFS: boolean = false
 
 /** Message d'erreur lisible, y compris pour les exceptions levées par les fonctions SQL. */
 export function message(e: unknown): string {

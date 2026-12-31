@@ -4,6 +4,9 @@ Site public de l'association **Les Toqués du Cœur** (Harnes & Masny) : marché
 
 - Vite + React + TypeScript, sans base de données.
 - Adhésion uniquement sur papier. Formulaire de contact : fonction Supabase `deposer-demande` (captcha Turnstile), demandes lues dans Gestion > Demandes.
+- Prochaines dates affichées sans compte sur l'accueil : fonction SQL `prochaines_dates` (`supabase/migrations/20261231_dates_publiques.sql`). Elle ne donne ni le lieu des marchés, ni la note, ni le nombre de paniers.
+- Fiche d'adhésion : `public/fiche-adhesion.pdf`, à remplacer dans le dépôt quand elle change.
+- Envois par e-mail et SMS masqués partout tant que `ENVOIS_ACTIFS` vaut `false` (`src/adherent/supabase.ts`).
 - Photos de l'association dans `public/assets` (issues de la page Facebook), référencées dans `src/App.tsx` (const PHOTOS).
 
 ```bash

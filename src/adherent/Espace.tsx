@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import type { Session } from '@supabase/supabase-js'
 import QRCode from 'qrcode'
 import {
-  aujourdhui, dateCourte, dateLongue, heure, message, supabase,
+  ENVOIS_ACTIFS, aujourdhui, dateCourte, dateLongue, heure, message, supabase,
   type Candidature, type Evenement, type Foyer, type Location, type Message, type Reservation,
 } from './supabase'
 import { Connexion, NouveauMotDePasse, useSession } from './Connexion'
@@ -10,9 +10,9 @@ import './espace.css'
 import ChampVille from '../ChampVille'
 
 const TEL = '06 45 84 22 15'
-const FICHE = 'https://drive.google.com/file/d/1PcrtDJr3N4-zxwTk8ZckMq1g6i3U-E1y/view'
+const FICHE = '/fiche-adhesion.pdf'
 
-type Onglet = 'carte' | 'paniers' | 'aider' | 'profil'
+type Onglet = 'panier' | 'carte' | 'profil'
 
 export default function Espace() {
   const { session, reinitialisation, finReinitialisation } = useSession()
@@ -41,7 +41,7 @@ function Chargement() {
 
 function Connecte({ session }: { session: Session }) {
   const [foyer, setFoyer] = useState<Foyer | null | undefined>(undefined)
-  const [onglet, setOnglet] = useState<Onglet>('carte')
+  const [onglet, setOnglet] = useState<Onglet>('panier')
   const [erreur, setErreur] = useState('')
 
   const charger = useCallback(async () => {
@@ -67,17 +67,15 @@ function Connecte({ session }: { session: Session }) {
   }
 
   const onglets: [Onglet, string, string][] = [
+    ['panier', 'Mon panier', '🧺'],
     ['carte', 'Ma carte', '🪪'],
-    ['paniers', 'Paniers', '🧺'],
-    ['aider', 'Aider', '🤝'],
     ['profil', 'Profil', '👤'],
   ]
   return (
     <>
       <main className="esp-main">
-        {onglet === 'carte' && <Carte foyer={foyer} allerPaniers={() => setOnglet('paniers')} />}
-        {onglet === 'paniers' && <Paniers foyer={foyer} />}
-        {onglet === 'aider' && <Aider foyer={foyer} />}
+        {onglet === 'panier' && <Paniers foyer={foyer} voirCarte={() => { setOnglet('carte'); window.scrollTo(0, 0) }} />}
+        {onglet === 'carte' && <Carte foyer={foyer} />}
         {onglet === 'profil' && <Profil foyer={foyer} onSaved={charger} />}
       </main>
       <nav className="esp-tabs" aria-label="Mon espace">
@@ -97,28 +95,11 @@ function adhesionActive(f: Foyer) {
 
 /* ---------- Ma carte ---------- */
 
-function Carte({ foyer, allerPaniers }: { foyer: Foyer; allerPaniers: () => void }) {
+function Carte({ foyer }: { foyer: Foyer }) {
   const [qr, setQr] = useState('')
-  const [prochain, setProchain] = useState<{ r: Reservation; e: Evenement } | null>(null)
   useEffect(() => {
     QRCode.toString(`TDC:${foyer.carte}`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#2b2320', light: '#ffffff' } }).then(setQr)
   }, [foyer.carte])
-  useEffect(() => {
-    void (async () => {
-      const { data } = await supabase.from('reservations')
-        .select('id, evenement_id, semaine, statut, evenements!inner(*)')
-        .eq('foyer_id', foyer.id).eq('statut', 'reservee').gte('evenements.jour', aujourdhui())
-      const list = (data ?? []) as unknown as (Reservation & { evenements: Evenement })[]
-      list.sort((a, b) => a.evenements.jour.localeCompare(b.evenements.jour))
-      setProchain(list[0] ? { r: list[0], e: list[0].evenements } : null)
-    })()
-  }, [foyer.id])
-  const [annonces, setAnnonces] = useState<Message[]>([])
-  useEffect(() => {
-    // Les règles d'accès ne renvoient que les messages publiés qui concernent ce foyer.
-    void supabase.from('messages').select('*').eq('publie', true).order('created_at', { ascending: false }).limit(5)
-      .then(({ data }) => setAnnonces((data ?? []) as Message[]))
-  }, [])
 
   const actif = adhesionActive(foyer)
   let statut: ReactNode
@@ -140,53 +121,26 @@ function Carte({ foyer, allerPaniers }: { foyer: Foyer; allerPaniers: () => void
         {statut}
       </section>
 
-      {annonces.map((m) => (
-        <section key={m.id} className="esp-card esp-annonce">
-          <span className="eyebrow sun">Message de l'association</span>
-          <h2>{m.titre}</h2>
-          <p>{m.texte}</p>
-          <p className="esp-small">Le {dateCourte(m.created_at.slice(0, 10))}</p>
-        </section>
-      ))}
-
-      {foyer.statut === 'en_attente' && (
-        <section className="esp-card">
-          <h2>Et maintenant ?</h2>
-          <p>L'adhésion se fait sur papier. Si ce n'est pas déjà fait, remplissez la <a href={FICHE} target="_blank" rel="noopener">fiche d'adhésion</a> et donnez-la-nous à une distribution. Dès que votre adhésion de 15 € est réglée, votre carte s'active ici.</p>
-        </section>
-      )}
-      {foyer.statut === 'actif' && !actif && (
-        <section className="esp-card">
-          <h2>Renouveler</h2>
-          <p>L'adhésion coûte 15 € par an et par foyer. Réglez-la auprès d'un bénévole à la prochaine distribution, et votre carte se réactive.</p>
-        </section>
-      )}
-
-      {actif && (
-        <section className="esp-card">
-          <h2>Mon prochain panier</h2>
-          {prochain ? (
-            <p className="esp-next"><b>{dateLongue(prochain.e.jour)}</b>de {heure(prochain.e.heure_debut)} à {heure(prochain.e.heure_fin)}{prochain.e.lieu ? <>, {prochain.e.lieu}</> : null}. Pensez à votre sac et à 5 €.</p>
-          ) : (
-            <>
-              <p>Aucun panier réservé pour l'instant.</p>
-              <button className="esp-btn" onClick={allerPaniers}>Réserver un panier</button>
-            </>
-          )}
-        </section>
-      )}
+      {actif && <p className="esp-small esp-center">Montrez ce QR code quand vous venez chercher votre panier.</p>}
     </>
   )
 }
 
-/* ---------- Paniers et dates ---------- */
+/* ---------- Mon panier et les dates ---------- */
 
-function Paniers({ foyer }: { foyer: Foyer }) {
+function Paniers({ foyer, voirCarte }: { foyer: Foyer; voirCarte: () => void }) {
   const [evenements, setEvenements] = useState<Evenement[] | null>(null)
   const [places, setPlaces] = useState<Record<string, number | null>>({})
   const [resas, setResas] = useState<Reservation[]>([])
   const [occupe, setOccupe] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; texte: string } | null>(null)
+  const [annonces, setAnnonces] = useState<Message[]>([])
+  useEffect(() => {
+    // Les règles d'accès ne renvoient que les messages publiés qui concernent ce foyer.
+    void supabase.from('messages').select('*').eq('publie', true).order('created_at', { ascending: false }).limit(5)
+      .then(({ data }) => setAnnonces((data ?? []) as Message[]))
+  }, [])
+
   const actif = adhesionActive(foyer)
 
   const charger = useCallback(async () => {
@@ -224,13 +178,46 @@ function Paniers({ foyer }: { foyer: Foyer }) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   }
 
+  // Les dates arrivent triées : la première réservée est le prochain panier.
+  const prochain = evenements?.find((e) => resas.some((r) => r.evenement_id === e.id && r.statut === 'reservee'))
+
   return (
     <>
       <div className="esp-head">
-        <h1>Paniers et marchés</h1>
-        <p>Un panier à 5 € par foyer et par semaine. Le contenu change selon les dons et les arrivages.</p>
+        <h1>Bonjour {foyer.prenom}</h1>
+        {actif && !prochain && <p>Un panier à 5 € par foyer et par semaine. Choisissez une date.</p>}
       </div>
-      {!actif && <p className="esp-note">Votre adhésion doit être active pour réserver en ligne. En attendant, vous pouvez voir les dates.</p>}
+      {foyer.statut === 'en_attente' && (
+        <section className="esp-card">
+          <h2>Et maintenant ?</h2>
+          <p>L'adhésion se fait sur papier. Si ce n'est pas déjà fait, remplissez la <a href={FICHE} target="_blank" rel="noopener">fiche d'adhésion</a> et donnez-la-nous à une distribution. Dès que votre adhésion de 15 € est réglée, votre carte s'active ici.</p>
+        </section>
+      )}
+      {foyer.statut === 'actif' && !actif && (
+        <section className="esp-card">
+          <h2>Renouveler</h2>
+          <p>L'adhésion coûte 15 € par an et par foyer. Réglez-la auprès d'un bénévole à la prochaine distribution, et votre carte se réactive.</p>
+        </section>
+      )}
+
+      {prochain && (
+        <section className="esp-card esp-prochain">
+          <span className="eyebrow green">Mon prochain panier</span>
+          <p className="esp-next"><b>{dateLongue(prochain.jour)}</b>De {heure(prochain.heure_debut)} à {heure(prochain.heure_fin)}{prochain.lieu ? <><br />{prochain.lieu}</> : null}</p>
+          <p>Pensez à votre sac et à 5 €.</p>
+          <button className="esp-btn" onClick={voirCarte}>Voir ma carte</button>
+        </section>
+      )}
+      {annonces.map((m) => (
+        <section key={m.id} className="esp-card esp-annonce">
+          <span className="eyebrow sun">Message de l'association</span>
+          <h2>{m.titre}</h2>
+          <p>{m.texte}</p>
+          <p className="esp-small">Le {dateCourte(m.created_at.slice(0, 10))}</p>
+        </section>
+      ))}
+
+      <h2 className="esp-titre">Les prochaines dates</h2>
       {msg && <p className={msg.ok ? 'esp-ok' : 'esp-err'} role={msg.ok ? 'status' : 'alert'}>{msg.texte}</p>}
       {evenements === null ? <p className="esp-wait">Chargement…</p> : evenements.length === 0 ? (
         <section className="esp-card"><p>Pas encore de date annoncée. Elles sont aussi publiées sur notre page Facebook.</p></section>
@@ -271,7 +258,7 @@ function Paniers({ foyer }: { foyer: Foyer }) {
   )
 }
 
-/* ---------- Aider : bénévolat et location ---------- */
+/* ---------- Aider : bénévolat et location, repliés dans le profil ---------- */
 
 function Aider({ foyer }: { foyer: Foyer }) {
   const [candidature, setCandidature] = useState<Candidature | null | undefined>(undefined)
@@ -323,14 +310,9 @@ function Aider({ foyer }: { foyer: Foyer }) {
 
   return (
     <>
-      <div className="esp-head">
-        <h1>Donner un coup de main</h1>
+      <details className="esp-card">
+        <summary>Devenir bénévole</summary>
         <p>Chaque panier se prépare à plusieurs. Une heure de temps en temps, ça compte.</p>
-      </div>
-
-      <section className="esp-card">
-        <span className="eyebrow sun">Bénévolat</span>
-        <h2>Devenir bénévole</h2>
         {candidature ? (
           <p className="esp-ok">Votre proposition du {dateCourte(candidature.created_at.slice(0, 10))} est bien reçue. Merci !</p>
         ) : (
@@ -341,11 +323,10 @@ function Aider({ foyer }: { foyer: Foyer }) {
           </form>
         )}
         {msgB && !msgB.ok && <p className="esp-err" role="alert">{msgB.texte}</p>}
-      </section>
+      </details>
 
-      <section className="esp-card">
-        <span className="eyebrow green">Location</span>
-        <h2>Tables et bancs</h2>
+      <details className="esp-card">
+        <summary>Louer des tables et des bancs{locations.some((l) => l.statut === 'demandee') ? ' (demande en cours)' : ''}</summary>
         <p>Pour une fête ou une kermesse. 100 % des bénéfices financent nos actions.</p>
         <form className="esp-form" onSubmit={louer}>
           <div className="esp-two">
@@ -370,7 +351,7 @@ function Aider({ foyer }: { foyer: Foyer }) {
             ))}
           </ul>
         )}
-      </section>
+      </details>
     </>
   )
 }
@@ -387,14 +368,14 @@ function ProfilForm({ foyer, userId, onSaved }: { foyer?: Foyer; userId?: string
     e.preventDefault()
     const d = new FormData(e.currentTarget)
     const telephone = String(d.get('telephone') ?? '').trim() || null
-    if (rappel === 'sms' && !telephone) { setErreur('Indiquez un numéro de portable pour recevoir les SMS.'); return }
+    if (ENVOIS_ACTIFS && rappel === 'sms' && !telephone) { setErreur('Indiquez un numéro de portable pour recevoir les SMS.'); return }
     const champs = {
       prenom: String(d.get('prenom')).trim(),
       nom: String(d.get('nom')).trim(),
       telephone,
       ville: String(d.get('ville') ?? '').trim() || null,
       nb_personnes: nb,
-      rappel,
+      ...(ENVOIS_ACTIFS ? { rappel } : {}),
     }
     setEtat('envoi'); setErreur('')
     const { error } = foyer
@@ -421,7 +402,7 @@ function ProfilForm({ foyer, userId, onSaved }: { foyer?: Foyer; userId?: string
           <button type="button" aria-label="Une personne de plus" onClick={() => setNb((n) => Math.min(20, n + 1))}>+</button>
         </div>
       </fieldset>
-      <fieldset className="esp-field">
+      {ENVOIS_ACTIFS && <fieldset className="esp-field">
         <legend>Un rappel la veille du panier ?</legend>
         <div className="esp-choices">
           {([['email', 'Par e-mail'], ['sms', 'Par SMS'], ['aucun', 'Non merci']] as const).map(([v, l]) => (
@@ -430,7 +411,7 @@ function ProfilForm({ foyer, userId, onSaved }: { foyer?: Foyer; userId?: string
             </label>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
       <button className="esp-btn" disabled={etat === 'envoi'}>{etat === 'envoi' ? 'Enregistrement…' : foyer ? 'Enregistrer' : 'Envoyer'}</button>
       {etat === 'ok' && foyer && <p className="esp-ok" role="status">C'est enregistré.</p>}
       {erreur && <p className="esp-err" role="alert">{erreur}</p>}
@@ -455,6 +436,7 @@ function Profil({ foyer, onSaved }: { foyer: Foyer; onSaved: () => void }) {
         </section>
       )}
       <section className="esp-card"><ProfilForm foyer={foyer} onSaved={onSaved} /></section>
+      <Aider foyer={foyer} />
       <section className="esp-card">
         <p className="esp-small">Nous gardons le strict nécessaire pour préparer les paniers. Rien n'est transmis à des tiers. Pour supprimer votre compte, appelez-nous au {TEL}.</p>
         <button className="esp-btn soft" onClick={() => supabase.auth.signOut()}>Me déconnecter</button>

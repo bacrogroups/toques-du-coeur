@@ -1,11 +1,12 @@
-import { useState, type CSSProperties, type FormEvent } from 'react'
-import { useCountUp, useMotion, usePointerParallax } from './motion'
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
+import { useCountUp, useMotion } from './motion'
+import { dateLongue, heure } from './dates'
 import { BasketScene, MarketScene, SharedDefs } from './scenes'
 import ChampVille from './ChampVille'
 import Captcha from './Captcha'
 
 const FACEBOOK = 'https://www.facebook.com/profile.php?id=61570108281468'
-const FICHE = 'https://drive.google.com/file/d/1PcrtDJr3N4-zxwTk8ZckMq1g6i3U-E1y/view'
+const FICHE = '/fiche-adhesion.pdf'
 const EMAIL = 'lestoquesducoeur@gmail.com'
 const TEL = '06 45 84 22 15'
 const ADHESION = 15
@@ -23,8 +24,8 @@ function Nav() {
         <img src="/assets/logo.png" alt="Les Toqués du Cœur" />
       </a>
       <nav aria-label="Navigation principale">
-        <a href="#panier">Le panier</a>
-        <a className="opt-xs" href="#marche">Le marché</a>
+        <a href="#dates">Les dates</a>
+        <a className="opt-xs" href="#panier">Le panier</a>
         <a className="opt" href="#actions">Nos actions</a>
         <a href="/adherent">Mon espace</a>
         <a className="pill sm" href="#adhesion">Adhérer</a>
@@ -35,8 +36,7 @@ function Nav() {
 
 function Hero() {
   return (
-    <section className="hero" id="top" data-pin>
-      <div className="stage">
+    <section className="hero" id="top">
         <div className="hero-copy">
           <span className="eyebrow">Association à Harnes et à Masny</span>
           <h1>La cuisine au service de la <em>solidarité</em></h1>
@@ -46,8 +46,8 @@ function Hero() {
             concrètement les adultes qui en ont besoin.
           </p>
           <div className="row">
-            <a className="pill" href="#adhesion">Je deviens adhérent</a>
-            <a className="pill soft" href="#panier">Découvrir le panier</a>
+            <a className="pill" href="#dates">Voir les prochaines dates</a>
+            <a className="pill soft" href="#adhesion">Comment adhérer</a>
           </div>
           <p className="partners">Avec Habitat Solidaire, Masny Info, le CCAS de Harnes, la Ville de Masny et le Secours populaire.</p>
         </div>
@@ -56,142 +56,100 @@ function Hero() {
           <span className="badge one"><span><b>{PANIER} €</b>le panier</span></span>
           <span className="badge two"><span><b>2</b>villes</span></span>
         </div>
+    </section>
+  )
+}
+
+type DatePublique = { type: 'distribution' | 'marche'; jour: string; heure_debut: string; heure_fin: string; lieu: string | null }
+
+/** Les prochaines dates, visibles sans compte (fonction SQL `prochaines_dates` : type, jour, heures et lieu des distributions). */
+function Dates() {
+  const [dates, setDates] = useState<DatePublique[] | 'panne' | null>(null)
+  useEffect(() => {
+    fetch(`${SUPABASE_URL}/rest/v1/rpc/prochaines_dates`, {
+      method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: '{}',
+    })
+      .then(async (r) => { if (!r.ok) throw new Error(String(r.status)); setDates(await r.json()) })
+      .catch(() => setDates('panne'))
+  }, [])
+  const facebook = <a href={FACEBOOK} target="_blank" rel="noopener">notre page Facebook</a>
+  return (
+    <section className="bloc dates" id="dates">
+      <div className="bloc-tete">
+        <span className="eyebrow">Prochaines dates</span>
+        <h2>Quand et où nous trouver.</h2>
+      </div>
+      {dates === null ? <p className="body" role="status">Chargement des dates…</p>
+        : dates === 'panne' ? <p className="dates-vide">Les dates ne s'affichent pas pour le moment. Elles sont aussi sur {facebook}, ou au <a href="tel:+33645842215">{TEL}</a>.</p>
+        : dates.length === 0 ? <p className="dates-vide">La prochaine date n'est pas encore fixée. Elle paraîtra ici et sur {facebook}.</p>
+        : (
+          <ul className="dates-liste">
+            {dates.map((d) => (
+              <li key={d.type + d.jour + d.heure_debut} className={d.type}>
+                <span className={'eyebrow' + (d.type === 'marche' ? ' green' : '')}>{d.type === 'marche' ? 'Marché solidaire' : 'Distribution de paniers'}</span>
+                <h3>{dateLongue(d.jour)}</h3>
+                <p>De {heure(d.heure_debut)} à {heure(d.heure_fin)}{d.lieu && <><br />{d.lieu}</>}{d.type === 'marche' && <><br />Réservé aux adhérents</>}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      <div className="dates-pied">
+        <p><strong>Les paniers se réservent.</strong> Pensez à votre sac : les cagettes restent sur place.</p>
+        <a className="pill" href="/adherent">Réserver mon panier</a>
       </div>
     </section>
   )
 }
 
 function Panier() {
-  const ref = usePointerParallax<HTMLDivElement>()
-  const rows: [string, string][] = [
-    ['.1,.2', 'Des pommes de terre'],
-    ['.18,.28', 'Des carottes'],
-    ['.26,.36', 'Du lait'],
-    ['.34,.44', 'Des conserves'],
-    ['.42,.52', 'Des légumes'],
-    ['.5,.6', 'Un chou-fleur'],
-    ['.58,.68', 'Des fruits'],
-  ]
+  const produits = ['Pommes de terre', 'Carottes', 'Lait', 'Conserves', 'Légumes', 'Chou-fleur', 'Fruits']
   return (
-    <section className="pin panier" id="panier" data-pin>
-      <div className="stage trio">
-        <div className="left">
-          <span className="eyebrow">Le panier solidaire</span>
-          <h2>Un panier de courses pour {PANIER} €.</h2>
-        </div>
-        <div className="center" ref={ref}><BasketScene /></div>
-        <div className="right">
-          <p className="list-title">Exemple de panier</p>
-          <ul className="fill-list">
-            {rows.map(([r, label]) => <li key={label} data-range={r}><i className="tick"><span>✓</span></i>{label}</li>)}
-          </ul>
-          <p className="body final" data-range=".78,.9"><strong>Le contenu change selon les dons et les arrivages.</strong> C'est un panier par foyer et par semaine, sur réservation, et les adhérents passent en priorité. Les dates sont dans <a href="/adherent">votre espace adhérent</a> et sur <a href={FACEBOOK} target="_blank" rel="noopener">Facebook</a>.</p>
-        </div>
+    <section className="bloc duo panier" id="panier">
+      <div className="bloc-texte">
+        <span className="eyebrow">Le panier solidaire</span>
+        <h2>Un panier de courses pour {PANIER} €.</h2>
+        <ul className="produits" aria-label="Exemple de panier">{produits.map((x) => <li key={x}>{x}</li>)}</ul>
+        <p className="body"><strong>Le contenu change selon les dons et les arrivages.</strong> C'est un panier par foyer et par semaine, sur réservation. Les adhérents passent en priorité.</p>
       </div>
+      <div className="dessin" data-play><BasketScene /></div>
     </section>
   )
 }
 
 function Marche() {
-  const ref = usePointerParallax<HTMLDivElement>()
-  const steps: [string, string, string, string][] = [
-    ['0,.34', 'Étape 1', 'Le marché s\'installe', "Le temps d'une matinée, nous déballons un petit marché solidaire, en plus des paniers."],
-    ['.34,.67', 'Étape 2', 'Plus de choix', 'On y trouve bien plus de produits que dans le panier, selon les dons et les arrivages.'],
-    ['.67,1', 'Étape 3', 'Des prix très bas', "Chacun prend ce qu'il lui faut pour compléter son panier."],
-  ]
   return (
-    <section className="pin marche" id="marche" data-pin>
-      <div className="stage duo">
-        <div className="left">
-          <span className="eyebrow green">Le marché solidaire</span>
-          <h2>Un marché éphémère, à tout petits prix.</h2>
-          <div className="steps">
-            {steps.map(([r, n, t, s], i) => (
-              <div key={n} className={'step' + (i === steps.length - 1 ? ' hold' : '')} data-range={r}>
-                <b>{n}</b>
-                <h3>{t}</h3>
-                <p className="body">{s}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="center" ref={ref}><MarketScene /></div>
+    <section className="bloc duo marche" id="marche">
+      <div className="bloc-texte">
+        <span className="eyebrow green">Le marché solidaire</span>
+        <h2>Un marché éphémère, à tout petits prix.</h2>
+        <p className="body">Le temps d'une matinée, nous déballons un petit marché en plus des paniers. On y trouve bien plus de produits, à des prix très bas : chacun prend ce qu'il lui faut pour compléter son panier.</p>
       </div>
-    </section>
-  )
-}
-
-function Manifeste() {
-  const text = "Chaque panier se prépare à plusieurs, parce qu'on a envie de donner un vrai coup de pouce. Aux Toqués du Cœur, on partage, et l'humain reste au centre de ce qu'on fait."
-  const words = text.split(' ')
-  return (
-    <section className="pin manifeste" data-pin>
-      <div className="stage">
-        <p className="words">
-          {words.map((w, i) => {
-            const a = 0.05 + (i / words.length) * 0.8
-            return <span key={i} data-range={`${a.toFixed(3)},${(a + 0.08).toFixed(3)}`}>{w} </span>
-          })}
-        </p>
-      </div>
+      <div className="dessin" data-play><MarketScene /></div>
     </section>
   )
 }
 
 function Actions() {
-  const items: [string, string, string, string][] = [
-    ['/assets/distribution.jpg', 'Paniers solidaires', `Des paniers à ${PANIER} € pour les familles, les personnes seules, les étudiants et les retraités qui en ont besoin.`, 'Masny'],
-    ['/assets/marche.jpg', 'Collecte et dons alimentaires', 'Nous collectons des dons pour éviter le gaspillage et nous les redistribuons, par exemple en colis pour les tout-petits avec le CCAS de Harnes, ou avec les Restos du Cœur de Masny.', 'Anti-gaspi'],
-    ['/assets/cuisine.jpg', 'Ateliers cuisine', "On met les tabliers, on cuisine ensemble, puis on passe à table. Nous l'avons fait pour la Semaine Bleue aux Galibots et avec le Secours populaire de Lille.", 'Partage'],
-    ['/assets/repas.jpg', 'Repas et événements solidaires', "Par exemple le dîner de la Saint-Valentin avec le Secours populaire, le barbecue des quartiers d'été ou les gourmandises du Solid'Events.", 'Convivialité'],
+  const items: [string, string, string][] = [
+    ['/assets/distribution.jpg', 'Paniers solidaires', `Des paniers à ${PANIER} € pour les familles, les personnes seules, les étudiants et les retraités.`],
+    ['/assets/marche.jpg', 'Collecte et dons', 'Nous évitons le gaspillage et redistribuons, avec le CCAS de Harnes ou les Restos du Cœur de Masny.'],
+    ['/assets/cuisine.jpg', 'Ateliers cuisine', "On cuisine ensemble, puis on passe à table. Par exemple pour la Semaine Bleue, aux Galibots."],
+    ['/assets/repas.jpg', 'Repas solidaires', "Le dîner de la Saint-Valentin avec le Secours populaire, ou le barbecue des quartiers d'été."],
   ]
   return (
-    <section className="hscroll" id="actions" data-pin data-hscroll>
-      <div className="stage">
-        <div className="track">
-          <div className="panel intro">
-            <span className="eyebrow sun">Nos actions</span>
-            <h2>Quatre façons d'aider.</h2>
-            <p className="body">Elles soutiennent les enfants malades, en situation de handicap ou de précarité, leurs familles, et les adultes qui en ont besoin.</p>
-          </div>
-          {items.map(([src, t, s, tag]) => (
-            <article className="panel card" key={t}>
-              <div className="pic"><img src={src} alt="" loading="lazy" decoding="async" /><span className="eyebrow">{tag}</span></div>
-              <h3>{t}</h3>
-              <p>{s}</p>
-            </article>
-          ))}
-        </div>
+    <section className="bloc actions" id="actions">
+      <div className="bloc-tete">
+        <span className="eyebrow sun">Nos actions</span>
+        <h2>Quatre façons d'aider.</h2>
       </div>
-    </section>
-  )
-}
-
-function Journee() {
-  const steps: [string, string, string, string][] = [
-    ['.05,.25', 'Rassembler', 'On rassemble les produits et on prépare les paniers.', "D'abord"],
-    ['.3,.5', 'Cuisiner', 'La soupe maison mijote. On la mange ensemble sur place.', 'Ensuite'],
-    ['.55,.75', 'Charger', "Toute l'équipe s'y met pour charger le camion.", 'Direction Masny'],
-    ['.8,.98', 'Distribuer', 'Pensez à votre sac : les cagettes restent sur place.', 'Le plus souvent, de 10 h à 12 h'],
-  ]
-  return (
-    <section className="pin journee" data-pin>
-      <div className="stage">
-        <div>
-          <span className="eyebrow green">Un jour de distribution</span>
-        </div>
-        <div className="timeline">
-          <div className="rail"><i /></div>
-          {steps.map(([r, t, s, h]) => (
-            <div className="stop" key={t} data-range={r}>
-              <span className="dot" />
-              <small>{h}</small>
-              <h3>{t}</h3>
-              <p>{s}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      <ul className="cartes">
+        {items.map(([src, t, texte]) => (
+          <li key={t}>
+            <img src={src} alt="" width={800} height={1067} loading="lazy" decoding="async" />
+            <div><h3>{t}</h3><p>{texte}</p></div>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -314,11 +272,10 @@ export default function App() {
       <Nav />
       <main>
         <Hero />
+        <Dates />
         <Panier />
         <Marche />
-        <Manifeste />
         <Actions />
-        <Journee />
         <Chiffres />
         <Adhesion />
       </main>

@@ -84,7 +84,7 @@ export default function Pointage({ evenement: e, role, fermer }: { evenement: Ev
   return (
     <div className="ges-scanner">
       <div className="ges-scanner-top">
-        <button className="ges-back light" onClick={fermer}>← Retour à la liste</button>
+        <button className="ges-back light" onClick={fermer}>← Retour</button>
         <span className="cap">{dateLongue(e.jour)} · {compte} pointé{compte > 1 ? 's' : ''}</span>
       </div>
       <div className="ges-video">
