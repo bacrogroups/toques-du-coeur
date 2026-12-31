@@ -50,7 +50,9 @@ export const numero = (f: Pick<Foyer, 'numero'>) => 'N° ' + String(f.numero).pa
 /** Fichier CSV lisible par Excel (séparateur point-virgule, accents conservés). */
 export function telechargerCsv(nom: string, lignes: (string | number | null | undefined)[][]) {
   const cellule = (v: string | number | null | undefined) => {
-    const s = v == null ? '' : String(v)
+    let s = v == null ? '' : String(v)
+    // Un texte saisi par un visiteur ne doit jamais être lu par Excel comme une formule.
+    if (/^\s*[=+\-@]/.test(s) && !/^[+-]?[\d\s.,]+$/.test(s)) s = "'" + s
     return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
   }
   const contenu = '﻿' + lignes.map((l) => l.map(cellule).join(';')).join('\r\n')
