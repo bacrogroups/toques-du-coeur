@@ -100,6 +100,8 @@ function Interface({ role, email, userId }: { role: Role; email: string; userId:
   const visibles = PAGES.filter((p) => !p.admin || role === 'admin')
   const p = visibles.some((x) => x.id === page) ? page : 'tableau'
   const [nouvelles, setNouvelles] = useState(0)
+  // Sur téléphone, les onglets défilent : on garde l'onglet ouvert visible.
+  useEffect(() => { document.querySelector('.ges-side nav a[aria-current="page"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [p])
   useEffect(() => {
     void supabase.from('demandes').select('id', { count: 'exact', head: true }).eq('statut', 'nouvelle').then(({ count }) => setNouvelles(count ?? 0))
   }, [page])

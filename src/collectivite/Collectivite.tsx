@@ -255,7 +255,7 @@ export function CarteCommande({ commande: c, suivi, annuler }: { commande: Comma
         </p>
       )}
       <Frise commande={c} />
-      <Retrait commande={c} />
+      {c.statut !== 'refusee' && c.statut !== 'annulee' && <Retrait commande={c} />}
       {c.note_bureau && <p className="col-mot"><b>Message de l'association</b>{c.note_bureau}</p>}
       <dl className="col-dl">
         <dt>Prix</dt><dd>{euros(c.prix_unitaire)} × {nbPaniers(c)} = <b>{euros(c.montant)}</b></dd>

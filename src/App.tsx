@@ -84,7 +84,7 @@ function Panier() {
           <ul className="fill-list">
             {rows.map(([r, label]) => <li key={label} data-range={r}><i className="tick"><span>✓</span></i>{label}</li>)}
           </ul>
-          <p className="body final" data-range=".78,.9"><strong>Le contenu change selon les dons et les arrivages.</strong> C'est un panier par foyer et par semaine, sur réservation, et les adhérents passent en priorité. Les dates sont sur <a href={FACEBOOK} target="_blank" rel="noopener">notre page Facebook</a>.</p>
+          <p className="body final" data-range=".78,.9"><strong>Le contenu change selon les dons et les arrivages.</strong> C'est un panier par foyer et par semaine, sur réservation, et les adhérents passent en priorité. Les dates sont dans <a href="/adherent">votre espace adhérent</a> et sur <a href={FACEBOOK} target="_blank" rel="noopener">Facebook</a>.</p>
         </div>
       </div>
     </section>
@@ -94,9 +94,9 @@ function Panier() {
 function Marche() {
   const ref = usePointerParallax<HTMLDivElement>()
   const steps: [string, string, string, string][] = [
-    ['0,.38', 'Étape 1', 'Le marché s\'installe', "Le temps d'une matinée, nous déballons un petit marché solidaire, en plus des paniers."],
-    ['.34,.68', 'Étape 2', 'Plus de choix', 'On y trouve bien plus de produits que dans le panier, selon les dons et les arrivages.'],
-    ['.64,1', 'Étape 3', 'Des prix très bas', "Chacun prend ce qu'il lui faut pour compléter son panier."],
+    ['0,.34', 'Étape 1', 'Le marché s\'installe', "Le temps d'une matinée, nous déballons un petit marché solidaire, en plus des paniers."],
+    ['.34,.67', 'Étape 2', 'Plus de choix', 'On y trouve bien plus de produits que dans le panier, selon les dons et les arrivages.'],
+    ['.67,1', 'Étape 3', 'Des prix très bas', "Chacun prend ce qu'il lui faut pour compléter son panier."],
   ]
   return (
     <section className="pin marche" id="marche" data-pin>
@@ -155,7 +155,7 @@ function Actions() {
           </div>
           {items.map(([src, t, s, tag]) => (
             <article className="panel card" key={t}>
-              <div className="pic"><img src={src} alt="" /><span className="eyebrow">{tag}</span></div>
+              <div className="pic"><img src={src} alt="" loading="lazy" decoding="async" /><span className="eyebrow">{tag}</span></div>
               <h3>{t}</h3>
               <p>{s}</p>
             </article>
@@ -197,7 +197,7 @@ function Journee() {
 
 function Stat({ to, suffix = '', label, d }: { to: number; suffix?: string; label: string; d: number }) {
   const { ref, value } = useCountUp(to)
-  return <div className="stat" data-reveal style={delay(d)}><b ref={ref}>{value}{suffix}</b><span>{label}</span></div>
+  return <div className="stat" data-reveal style={delay(d)}><b ref={ref}>{to < 100 ? to : value}{suffix}</b><span>{label}</span></div>
 }
 
 function Chiffres() {

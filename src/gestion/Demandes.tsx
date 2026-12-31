@@ -83,7 +83,7 @@ export default function Demandes({ role }: { role: Role }) {
             <tbody>
               {visibles.map((d) => (
                 <tr key={d.id} onClick={() => setOuverte(d)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOuverte(d)}>
-                  <td>{dateCourte(d.created_at.slice(0, 10))}</td>
+                  <td>{new Date(d.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</td>
                   <td><b>{d.prenom} {d.nom}</b>{d.ville && <small className="ges-muted"> · {d.ville}</small>}</td>
                   <td>{d.souhait}</td>
                   <td className="hide-s">{d.telephone ?? d.email}</td>

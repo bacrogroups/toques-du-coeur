@@ -100,16 +100,16 @@ export default function Collectivites({ role }: { role: Role }) {
       ) : commandes === null ? <p className="esp-wait">Chargement…</p> : (
         <>
           <div className="ges-filters">
-            <input type="search" placeholder="Chercher une structure, une ville ou un numéro" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Chercher une commande" />
+            <input type="search" placeholder="Structure, ville ou numéro" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Chercher une commande" />
           </div>
           {visibles.length === 0 ? <p className="ges-empty">Aucune commande {vue === 'traiter' ? 'à traiter' : vue === 'cours' ? 'en cours' : 'terminée'}{q ? ' ne correspond' : ''}.</p> : (
             <div className="ges-table-wrap">
               <table className="ges-table">
-                <thead><tr><th>N°</th><th>Structure</th><th className="r">Paniers</th><th>Date</th><th className="hide-s r">Montant</th><th>État</th></tr></thead>
+                <thead><tr><th className="hide-s">N°</th><th>Structure</th><th className="r">Paniers</th><th>Date</th><th className="hide-s r">Montant</th><th>État</th></tr></thead>
                 <tbody>
                   {visibles.map((c) => (
                     <tr key={c.id} tabIndex={0} onClick={() => setOuverte(c.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOuverte(c.id) }}>
-                      <td className="num">{String(c.numero).padStart(4, '0')}</td>
+                      <td className="num hide-s">{String(c.numero).padStart(4, '0')}</td>
                       <td><b>{c.collectivites.nom}</b>{c.collectivites.ville ? <><br /><small className="ges-muted">{c.collectivites.ville}</small></> : null}</td>
                       <td className="r">{nbPaniers(c)}{c.paniers != null && c.paniers !== c.paniers_demandes ? <small className="ges-muted"> / {c.paniers_demandes}</small> : null}</td>
                       <td className="cap">{dateLongue(c.date_retrait ?? c.date_souhaitee)}</td>
@@ -276,13 +276,13 @@ function Structures({ role, structures, commandes, reglages, recharger }: {
       {triees.length === 0 ? <p className="ges-empty">Aucune structure inscrite. Partagez le lien {window.location.origin}/collectivite.</p> : (
         <div className="ges-table-wrap">
           <table className="ges-table">
-            <thead><tr><th>Structure</th><th className="hide-s">Contact</th><th className="r">Commandes</th><th>Compte</th>{role === 'admin' && <th />}</tr></thead>
+            <thead><tr><th>Structure</th><th className="hide-s">Contact</th><th className="r hide-s">Commandes</th><th>Compte</th>{role === 'admin' && <th />}</tr></thead>
             <tbody>
               {triees.map((s) => (
                 <tr key={s.id}>
                   <td><b>{s.nom}</b><br /><small className="ges-muted">{TYPES[s.type]}{s.ville ? ' · ' + s.ville : ''}{s.siret ? ' · SIRET ' + s.siret : ''}</small></td>
                   <td className="hide-s">{s.contact}<br /><small className="ges-muted">{[s.telephone, s.email].filter(Boolean).join(' · ')}</small></td>
-                  <td className="r">{commandes.filter((c) => c.collectivite_id === s.id).length}</td>
+                  <td className="r hide-s">{commandes.filter((c) => c.collectivite_id === s.id).length}</td>
                   <td><span className={'ges-tag ' + (s.statut === 'active' ? 'active' : s.statut === 'en_attente' ? 'attente' : 'suspendue')}>{s.statut === 'active' ? 'Validé' : s.statut === 'en_attente' ? 'À valider' : 'Suspendu'}</span></td>
                   {role === 'admin' && (
                     <td className="r">

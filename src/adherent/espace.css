@@ -18,6 +18,7 @@
 
 /* Boutons : au moins 56 px de haut, pleine largeur */
 .esp-btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:56px;padding:14px 20px;border:0;border-radius:18px;background:var(--rose);color:#fff;font:inherit;font-weight:800;font-size:18px;line-height:1.2;cursor:pointer;transition:background-color .2s,transform .15s}
+.esp a.esp-btn,.ges a.esp-btn{text-decoration:none;color:#fff}.esp a.esp-btn.soft,.ges a.esp-btn.soft{color:var(--ink)}
 .esp-btn:active{transform:scale(.98)}
 .esp-btn:hover{background:var(--rose-deep)}
 .esp-btn:disabled{background:var(--line);color:var(--muted);cursor:not-allowed;transform:none}

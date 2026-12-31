@@ -94,6 +94,8 @@
 .ges-drawer{position:relative;display:grid;gap:14px;align-content:start;width:min(480px,100%);height:100%;overflow-y:auto;padding:28px 22px 40px;background:var(--paper);box-shadow:-20px 0 40px -20px rgba(43,35,32,.4)}
 .ges-close{position:absolute;top:12px;right:12px;width:44px;height:44px;border:0;border-radius:50%;background:var(--white);font-size:26px;line-height:1;cursor:pointer;box-shadow:0 0 0 1px var(--line)}
 .ges-drawer h2{padding-right:48px}
+.ges-drawer > .ges-tag{justify-self:start}
+.ges-card > label,.ges-card > form,.ges-card > .row2,.ges-card > .esp-two{justify-self:stretch}
 .ges-drawer select{min-height:46px}
 .ges-dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-size:15px}
 .ges-dl dt{color:var(--muted);font-weight:700}
@@ -148,7 +150,10 @@
 
 /* Téléphone : la barre latérale devient une barre d'onglets en haut */
 @media(max-width:900px){
-  .ges{grid-template-columns:1fr}
+  .ges{grid-template-columns:minmax(0,1fr);align-content:start}
+  .ges-row{flex-wrap:wrap}
+  .ges-table td,.ges-table th{padding-inline:8px}
+  .ges-table td:first-child,.ges-table th:first-child{padding-left:14px}
   .ges-side{position:sticky;z-index:20;height:auto;flex-direction:row;align-items:center;gap:8px;padding:8px 10px;box-shadow:0 1px 0 var(--line);overflow-x:auto;overflow-y:hidden}
   .ges-logo img{height:34px}
   .ges-side nav{display:flex;gap:4px}
@@ -158,6 +163,6 @@
   .ges-main{padding:18px 16px 60px}
   .hide-s{display:none}
 }
-.ges-count{margin-left:auto;min-width:22px;padding:1px 7px;border-radius:999px;background:var(--rose-deep);color:#fff;font-size:12px;font-weight:800;text-align:center}
+.ges-side .ges-count{display:block;line-height:1.5;margin-left:auto;min-width:22px;padding:1px 7px;border-radius:999px;background:var(--rose-deep);color:#fff;font-size:12px;font-weight:800;text-align:center}
 .ges-mini.danger{background:var(--rose-soft);color:var(--rose-deep);box-shadow:none}
 .ges-recettes{justify-items:stretch;margin-bottom:16px}

@@ -23,7 +23,7 @@ export function Retrait({ commande: c }: { commande: Commande }) {
   const prete = c.statut === 'prete'
   return (
     <div className={'col-retrait' + (prete ? ' prete' : '')}>
-      <b>{prete ? 'Votre commande est prête : vous pouvez venir la chercher' : 'Retrait prévu'}</b>
+      <b>{prete ? 'Votre commande est prête : vous pouvez venir la chercher' : c.statut === 'retiree' ? 'Commande retirée' : 'Retrait prévu'}</b>
       <span className="cap">
         le {dateLongue(c.date_retrait)}{c.heure_retrait ? ` à partir de ${heure(c.heure_retrait)}` : ''}
       </span>
