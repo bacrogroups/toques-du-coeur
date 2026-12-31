@@ -156,7 +156,7 @@ function Actions() {
 
 function Stat({ to, suffix = '', label, d }: { to: number; suffix?: string; label: string; d: number }) {
   const { ref, value } = useCountUp(to)
-  return <div className="stat" data-reveal style={delay(d)}><b ref={ref}>{to < 100 ? to : value}{suffix}</b><span>{label}</span></div>
+  return <div className="stat" data-reveal style={delay(d)}><b ref={ref}>{(to < 100 ? to : value).toLocaleString('fr-FR')}{suffix}</b><span>{label}</span></div>
 }
 
 function Chiffres() {
@@ -165,7 +165,7 @@ function Chiffres() {
       <Stat d={0} to={PANIER} suffix=" €" label="le panier solidaire" />
       <Stat d={80} to={ADHESION} suffix=" €" label="l'adhésion, par an et par foyer" />
       <Stat d={160} to={140} label="personnes environ au dîner solidaire de la Saint-Valentin" />
-      <Stat d={240} to={250} label="sapins à 1 € distribués pour Noël, avec Habitat Solidaire" />
+      <Stat d={240} to={1200} label="sapins à 1 € distribués pour Noël, avec Habitat Solidaire" />
     </section>
   )
 }
