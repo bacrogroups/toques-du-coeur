@@ -193,6 +193,16 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--leaf)}
 .hp{position:absolute;left:-9999px}
 .msg{font-size:16px;font-weight:700;padding:12px 16px;border-radius:14px;background:var(--leaf-soft)}
 .legal{font-size:14px;color:var(--muted)}
+.adh-etapes{display:grid;gap:14px;margin:0;padding-left:1.3em}
+.adh-etapes li::marker{font-weight:800;color:var(--rose)}
+
+/* Mentions légales */
+.textes{display:grid;gap:36px;max-width:760px;margin:0 auto;padding:clamp(110px,16vh,150px) var(--gutter) 80px}
+.textes h1{font-size:clamp(34px,5vw,56px)}
+.textes h2{font-size:clamp(24px,2.6vw,32px)}
+.textes section{display:grid;gap:12px}
+.textes ul{display:grid;gap:8px;margin:0;padding-left:1.2em}
+.textes a{overflow-wrap:anywhere}
 
 /* Pied de page */
 .footer{padding:64px var(--gutter) 26px;background:var(--rose-deep);color:#fff;border-radius:40px 40px 0 0}

@@ -211,12 +211,12 @@ function Chiffres() {
   )
 }
 
+const SOUHAITS = ["Poser une question sur l'adhésion", 'Réserver un panier solidaire', 'Devenir bénévole', 'Faire un don', 'Louer des tables et bancs', 'Proposer un partenariat', 'Autre']
+
+/** L'adhésion se fait sur papier ; le formulaire sert à toutes les autres demandes. */
 function Adhesion() {
-  const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'compte' | 'attente' | 'sanscompte' | 'existe' | 'err'>('idle')
-  const [erreur, setErreur] = useState('')
+  const [state, setState] = useState<'idle' | 'sending' | 'ok' | 'err'>('idle')
   const [envois, setEnvois] = useState(0)
-  const [souhait, setSouhait] = useState(`Adhérer (${ADHESION} €/an)`)
-  const adherer = souhait.startsWith('Adhérer')
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = e.currentTarget
@@ -224,47 +224,21 @@ function Adhesion() {
     data.set('form-name', 'adhesion')
     if (data.get('bot-field')) { setState('ok'); form.reset(); return }
     const champ = (k: string) => String(data.get(k) ?? '').trim() || null
-    const motDePasse = String(data.get('mot_de_passe') ?? '')
-    setErreur('')
-    if (adherer && motDePasse.length < 8) { setErreur('Le mot de passe doit faire au moins 8 caractères.'); return }
-    if (adherer && motDePasse !== String(data.get('confirmation') ?? '')) { setErreur('Les deux mots de passe ne sont pas identiques.'); return }
-    // Les mots de passe ne partent jamais ailleurs que vers Supabase Auth.
-    data.delete('mot_de_passe'); data.delete('confirmation')
     setState('sending')
-    let fin: 'ok' | 'compte' | 'attente' | 'sanscompte' = 'ok'
     try {
-      if (adherer) {
-        // Création du compte de l'espace adhérent, puis de son foyer « en attente » que le Bureau valide.
-        const { supabase } = await import('./adherent/supabase')
-        const { data: inscrit, error } = await supabase.auth.signUp({ email: champ('email')!, password: motDePasse, options: { emailRedirectTo: window.location.origin + '/adherent' } })
-        if (error && /already|registered|exists/i.test(error.message)) { setState('existe'); return }
-        if (error && /password/i.test(error.message)) throw error
-        if (inscrit.user && inscrit.user.identities?.length === 0) { setState('existe'); return }
-        // Compte impossible à créer (envoi d'e-mail refusé…) : la demande part quand même au Bureau.
-        if (error) fin = 'sanscompte'
-        else if (inscrit.session) {
-          const { error: e2 } = await supabase.from('foyers').insert({ user_id: inscrit.session.user.id, prenom: champ('prenom'), nom: champ('nom'), telephone: champ('telephone'), ville: champ('ville') })
-          if (e2) throw e2
-          fin = 'compte'
-        } else fin = 'attente'
-      }
-      if (fin === 'sanscompte') data.set('message', `${champ('message') ?? ''}\n[Compte en ligne non créé, à faire par le Bureau]`.trim())
       // La demande est enregistrée dans la base, pour apparaître dans l'espace gestion.
       const res = await fetch(`${SUPABASE_URL}/rest/v1/demandes`, {
         method: 'POST',
         headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-        body: JSON.stringify({ prenom: champ('prenom'), nom: champ('nom'), email: champ('email'), telephone: champ('telephone'), ville: champ('ville'), souhait: champ('souhait'), message: fin === 'sanscompte' ? String(data.get('message')) : champ('message') }),
+        body: JSON.stringify({ prenom: champ('prenom'), nom: champ('nom'), email: champ('email'), telephone: champ('telephone'), ville: champ('ville'), souhait: champ('souhait'), message: champ('message') }),
       })
-      if (!res.ok && (fin === 'ok' || fin === 'sanscompte')) throw new Error(String(res.status))
+      if (!res.ok) throw new Error(String(res.status))
       // Copie Netlify Forms, pour la notification par e-mail (sans bloquer si elle échoue).
       void fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(data as unknown as Record<string, string>).toString() }).catch(() => {})
-      setState(fin)
+      setState('ok')
       form.reset()
       setEnvois((n) => n + 1)
-      setSouhait(`Adhérer (${ADHESION} €/an)`)
-    } catch (err) {
-      const m = err instanceof Error ? err.message : ''
-      if (/password/i.test(m)) { setErreur('Ce mot de passe est trop simple, choisissez-en un autre.'); setState('idle'); return }
+    } catch {
       setState('err')
     }
   }
@@ -273,54 +247,38 @@ function Adhesion() {
       <div className="adh-copy" data-reveal>
         <span className="eyebrow">Adhérer</span>
         <h2>Comment nous rejoindre.</h2>
-        <p className="body">Pour les paniers solidaires, remplissez la <a href={FICHE} target="_blank" rel="noopener">fiche de renseignements</a> et donnez-la-nous à une distribution ou par message privé. Nous regardons chaque demande avec discrétion et bienveillance.</p>
-        <p className="body">Si votre demande est acceptée, l'adhésion coûte {ADHESION} € par an et par foyer, et vous recevez une carte d'adhérent. Ensuite, chaque panier retiré coûte {PANIER} €.</p>
+        <p className="body">L'adhésion aux paniers solidaires se fait uniquement sur papier.</p>
+        <ol className="adh-etapes">
+          <li><b>Remplissez la fiche</b>, une seule par foyer. Pas d'imprimante ? Appelez-nous au <a href="tel:+33645842215">{TEL}</a>.</li>
+          <li><b>Donnez-la-nous</b> à une distribution. Nous regardons chaque demande avec discrétion et bienveillance.</li>
+          <li><b>Réglez l'adhésion</b> si votre demande est acceptée : {ADHESION} € par an et par foyer. Ensuite, chaque panier retiré coûte {PANIER} €.</li>
+        </ol>
+        <a className="pill" href={FICHE} target="_blank" rel="noopener">Ouvrir la fiche d'adhésion</a>
         <p className="note">Un don ouvre droit à une réduction d'impôt de 66 % : si vous donnez 30 €, il ne vous en coûte que 10,20 €. Nous vous remettons un reçu fiscal.</p>
         <p className="note">Une fête, une kermesse ? Nous louons des tables et des bancs en bois, et 100 % des bénéfices financent nos actions.</p>
       </div>
       <form onSubmit={onSubmit} data-reveal style={delay(120)}>
+        <h3>Nous écrire</h3>
         <p className="hp"><label>Ne pas remplir <input name="bot-field" tabIndex={-1} autoComplete="off" /></label></p>
         <div className="row2">
-          <label>Prénom<input name="prenom" required autoComplete="given-name" /></label>
-          <label>Nom<input name="nom" required autoComplete="family-name" /></label>
+          <label>Prénom<input name="prenom" required maxLength={80} autoComplete="given-name" /></label>
+          <label>Nom<input name="nom" required maxLength={80} autoComplete="family-name" /></label>
         </div>
         <div className="row2">
           <label>E-mail<input name="email" type="email" required autoComplete="email" /></label>
-          <label>Téléphone<input name="telephone" type="tel" autoComplete="tel" /></label>
+          <label>Téléphone (facultatif)<input name="telephone" type="tel" maxLength={30} autoComplete="tel" /></label>
         </div>
         <div className="row2">
           <ChampVille key={envois} />
         </div>
         <label>Je souhaite
-          <select name="souhait" value={souhait} onChange={(e) => setSouhait(e.target.value)}>
-            <option>Adhérer ({ADHESION} €/an)</option>
-            <option>Réserver un panier solidaire</option>
-            <option>Devenir bénévole</option>
-            <option>Faire un don</option>
-            <option>Louer des tables et bancs</option>
-            <option>Proposer un partenariat</option>
-            <option>Autre</option>
-          </select>
+          <select name="souhait">{SOUHAITS.map((s) => <option key={s}>{s}</option>)}</select>
         </label>
-        {adherer && (
-          <>
-            <p className="legal">Choisissez un mot de passe : il vous servira à vous connecter à votre espace adhérent, pour réserver vos paniers.</p>
-            <div className="row2">
-              <label>Mot de passe<input name="mot_de_passe" type="password" required minLength={8} autoComplete="new-password" placeholder="8 caractères minimum" /></label>
-              <label>Confirmer le mot de passe<input name="confirmation" type="password" required minLength={8} autoComplete="new-password" /></label>
-            </div>
-          </>
-        )}
-        <label>Un mot pour nous<textarea name="message" rows={3} /></label>
+        <label>Votre message<textarea name="message" rows={3} maxLength={3000} /></label>
         <button className="pill" type="submit" disabled={state === 'sending'}>{state === 'sending' ? 'Envoi…' : 'Envoyer ma demande'}</button>
-        {erreur && <p className="msg" role="alert">{erreur}</p>}
         {state === 'ok' && <p className="msg" role="status">Merci ! Votre demande est bien reçue, nous vous recontactons très vite.</p>}
-        {state === 'compte' && <p className="msg" role="status">Merci ! Votre compte est créé et votre demande est envoyée. Le Bureau valide votre adhésion au règlement des {ADHESION} €. Vous pouvez déjà vous connecter à votre <a href="/adherent">espace adhérent</a> avec votre e-mail et votre mot de passe.</p>}
-        {state === 'attente' && <p className="msg" role="status">Merci ! Votre demande est envoyée et votre compte est créé. Le Bureau l'active très vite ; vous pourrez ensuite vous connecter à votre <a href="/adherent">espace adhérent</a>.</p>}
-        {state === 'sanscompte' && <p className="msg" role="status">Merci ! Votre demande est bien reçue. Votre compte en ligne n'a pas pu être créé tout de suite : le Bureau s'en occupe et vous recontacte très vite.</p>}
-        {state === 'existe' && <p className="msg" role="alert">Un compte existe déjà avec cet e-mail. Connectez-vous à votre <a href="/adherent">espace adhérent</a>. Mot de passe perdu ? Appelez-nous au {TEL}.</p>}
-        {state === 'err' && <p className="msg" role="alert">L'envoi a échoué. Écrivez-nous à {EMAIL}.</p>}
-        <p className="legal">Vos informations servent uniquement à gérer votre adhésion. Elles ne sont jamais transmises à des tiers.</p>
+        {state === 'err' && <p className="msg" role="alert">L'envoi a échoué. Écrivez-nous à {EMAIL} ou appelez le {TEL}.</p>}
+        <p className="legal">Vos informations servent uniquement à vous répondre. <a href="/mentions-legales#confidentialite">Confidentialité et vos droits</a></p>
       </form>
     </section>
   )
@@ -336,7 +294,7 @@ function Footer() {
         <div><b>Collectivités</b><p>Mairies, CCAS, écoles : <a href="/collectivite">commandez des paniers</a> et suivez vos commandes.</p></div>
       </div>
       <p className="mega" data-reveal>Les Toqués du Cœur</p>
-      <p className="credit">© {new Date().getFullYear()} Association loi 1901 d'intérêt général · Photos : Les Toqués du Cœur · Site créé par Studio Instinct</p>
+      <p className="credit">© {new Date().getFullYear()} Association loi 1901 d'intérêt général · Photos : Les Toqués du Cœur · Site créé par Studio Instinct · <a href="/mentions-legales">Mentions légales et confidentialité</a></p>
     </footer>
   )
 }

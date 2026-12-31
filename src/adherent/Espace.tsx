@@ -59,7 +59,7 @@ function Connecte({ session }: { session: Session }) {
         <section className="esp-card">
           <span className="eyebrow">Première visite</span>
           <h1>Votre foyer</h1>
-          <p>Quelques informations suffisent. Elles servent seulement à préparer les paniers.</p>
+          <p>Quelques informations suffisent. Elles servent seulement à préparer les paniers. L'adhésion, elle, se fait avec la <a href={FICHE} target="_blank" rel="noopener">fiche papier</a>.</p>
           <ProfilForm userId={session.user.id} onSaved={charger} />
         </section>
       </main>
@@ -152,7 +152,7 @@ function Carte({ foyer, allerPaniers }: { foyer: Foyer; allerPaniers: () => void
       {foyer.statut === 'en_attente' && (
         <section className="esp-card">
           <h2>Et maintenant ?</h2>
-          <p>Si ce n'est pas déjà fait, remplissez la <a href={FICHE} target="_blank" rel="noopener">fiche de renseignements</a> et donnez-la-nous à une distribution. Dès que votre adhésion de 15 € est réglée, votre carte s'active ici.</p>
+          <p>L'adhésion se fait sur papier. Si ce n'est pas déjà fait, remplissez la <a href={FICHE} target="_blank" rel="noopener">fiche d'adhésion</a> et donnez-la-nous à une distribution. Dès que votre adhésion de 15 € est réglée, votre carte s'active ici.</p>
         </section>
       )}
       {foyer.statut === 'actif' && !actif && (

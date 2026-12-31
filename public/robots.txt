@@ -1,4 +1,4 @@
 User-agent: *
 Disallow: /gestion
 
-Sitemap: https://toques-du-coeur.netlify.app/sitemap.xml
+Sitemap: https://lestoquesducoeur.fr/sitemap.xml

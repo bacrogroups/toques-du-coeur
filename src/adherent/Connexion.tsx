@@ -79,6 +79,7 @@ export function Connexion({ espace = 'Espace adhérent' }: { espace?: string }) 
           <p className="esp-ok" role="status">{ok}</p>
         ) : (
           <form onSubmit={envoyer} className="esp-form" key={mode}>
+            {mode === 'inscription' && espace === 'Espace adhérent' && <p>Ce compte sert à réserver vos paniers. L'adhésion se fait avec la <a href="/#adhesion">fiche papier</a>, à nous donner à une distribution.</p>}
             {mode === 'oubli' && <p>Le plus simple : appelez-nous au <a href="tel:+33645842215">{TEL}</a>, le Bureau vous donne un nouveau mot de passe. Vous pouvez aussi demander un lien par e-mail.</p>}
             <label>E-mail<input name="email" type="email" required autoComplete="email" inputMode="email" /></label>
             {mode !== 'oubli' && (
@@ -109,7 +110,7 @@ export function Connexion({ espace = 'Espace adhérent' }: { espace?: string }) 
           </>
         )}
       </section>
-      <p className="esp-small esp-center">Un souci ? Appelez-nous au <a href="tel:+33645842215">{TEL}</a>.</p>
+      <p className="esp-small esp-center">Un souci ? Appelez-nous au <a href="tel:+33645842215">{TEL}</a>. · <a href="/mentions-legales">Mentions légales et confidentialité</a></p>
     </main>
   )
 }
